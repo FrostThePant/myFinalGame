@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4fc42cf61cba87c42a8fd8d984371ab9, type: 3}
+  m_Name: LeatherGlove
+  m_EditorClassIdentifier: Assembly-CSharp::GloveData
+  gloveName: Leather Glove
+  gloveSprite: {fileID: 0}
+  touchVFX: {fileID: 0}
+  controlAbility: 4
+  staminaCostPerMove: 15
+  staminaCostPerSecHolding: 5
