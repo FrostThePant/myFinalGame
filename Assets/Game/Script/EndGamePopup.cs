@@ -149,6 +149,11 @@ public class EndGamePopup : MonoBehaviour
             {
                 rightButtonText.text = "Hoàn Thành";
             }
+            else if (!IsNextLevelUnlocked(currentLevelIndex + 1))
+            {
+                // Màn tiếp theo cần nâng cấp Mũ/Găng ở Shop -> cho chơi lại màn hiện tại
+                rightButtonText.text = "Chơi Lại";
+            }
             else
             {
                 rightButtonText.text = "Chơi Tiếp";
@@ -250,6 +255,11 @@ public class EndGamePopup : MonoBehaviour
     // ==========================================
     // 4. XỬ LÝ CLICK 2 NÚT
     // ==========================================
+    private static bool IsNextLevelUnlocked(int levelIndex)
+    {
+        return LevelSelectManager.IsLevelUnlocked(levelIndex, out _, out _, out _, out _);
+    }
+
     public void OnLeftButtonClicked()
     {
         // Trở về Shop
@@ -270,7 +280,12 @@ public class EndGamePopup : MonoBehaviour
             int currentLevelIndex = PlayerPrefs.GetInt("SelectedLevelIndex", 0);
             int nextLevelIndex = currentLevelIndex + 1;
 
-            if (nextLevelIndex < maxLevels)
+            if (nextLevelIndex < maxLevels && !IsNextLevelUnlocked(nextLevelIndex))
+            {
+                // Chưa đủ cấp Mũ/Găng cho màn tiếp theo (giống điều kiện ở bảng chọn màn) -> chơi lại màn hiện tại
+                SceneManager.LoadScene(SceneManager.GetActiveScene().name);
+            }
+            else if (nextLevelIndex < maxLevels)
             {
                 // Tăng level và nạp lại GameScene để bắt đầu màn tiếp theo
                 PlayerPrefs.SetInt("SelectedLevelIndex", nextLevelIndex);

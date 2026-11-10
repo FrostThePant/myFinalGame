@@ -555,7 +555,7 @@ public class Dialog : MonoBehaviour
         txtRT.sizeDelta = Vector2.zero;
 
         TextMeshProUGUI tmp = txtGO.AddComponent<TextMeshProUGUI>();
-        tmp.text = "🔄 Reset Thoại";
+        tmp.text = "Reset Thoại";
         tmp.fontSize = 18;
         tmp.alignment = TextAlignmentOptions.Center;
         tmp.color = Color.white;

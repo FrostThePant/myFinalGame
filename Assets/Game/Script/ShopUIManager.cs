@@ -114,6 +114,12 @@ public class ShopUIManager : MonoBehaviour
         InitShopCards();
     }
 
+    private void Start()
+    {
+        // Lúc này mọi Text con đã Awake -> áp dụng lại font/viền chữ cho 3 thẻ
+        RefreshShopCards();
+    }
+
     private void OnEnable()
     {
         // Khóa di chuyển của Player khi UI Quầy được bật
@@ -180,7 +186,23 @@ public class ShopUIManager : MonoBehaviour
         EnsureWalletUI();
         UpdateCurrencyDisplay(CurrencyManager.CurrentFur, false);
         RefreshShopCards();
+        HideShopNotice();
         SetPlayerMovement(false);
+    }
+
+    // Ẩn thông báo còn sót (nếu lần trước đóng Shop khi thông báo đang hiện, coroutine bị dừng giữa chừng)
+    private void HideShopNotice()
+    {
+        if (noticeRoutine != null)
+        {
+            StopCoroutine(noticeRoutine);
+            noticeRoutine = null;
+        }
+
+        if (shopNoticeText != null)
+        {
+            shopNoticeText.transform.parent.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>
@@ -295,10 +317,11 @@ public class ShopUIManager : MonoBehaviour
         walletContainer = badgeGO;
 
         RectTransform rtBadge = badgeGO.GetComponent<RectTransform>();
-        rtBadge.anchorMin = new Vector2(1f, 1f);
-        rtBadge.anchorMax = new Vector2(1f, 1f);
-        rtBadge.pivot = new Vector2(1f, 1f);
-        rtBadge.anchoredPosition = new Vector2(-50f, -40f);
+        // Góc trái trên (góc phải trên bị đè lên tiêu đề thẻ "Cà phê")
+        rtBadge.anchorMin = new Vector2(0f, 1f);
+        rtBadge.anchorMax = new Vector2(0f, 1f);
+        rtBadge.pivot = new Vector2(0f, 1f);
+        rtBadge.anchoredPosition = new Vector2(50f, -40f);
         rtBadge.sizeDelta = new Vector2(230f, 60f);
 
         Image bg = badgeGO.GetComponent<Image>();
@@ -315,8 +338,7 @@ public class ShopUIManager : MonoBehaviour
 
         furIconImage = iconGO.GetComponent<Image>();
         furIconImage.color = new Color(1f, 0.85f, 0.25f, 1f);
-        Sprite knob = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
-        if (knob != null) furIconImage.sprite = knob;
+        furIconImage.sprite = CoffeeBoosterUI.GetOrCreateCircleSprite();
 
         GameObject textGO = new GameObject("Text_FurAmount", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(badgeGO.transform, false);
@@ -552,7 +574,7 @@ public class ShopUIManager : MonoBehaviour
         if (CurrencyManager.TrySpendFur(price))
         {
             CoffeeBoosterUI.AddCoffee(1);
-            ShowShopNotice($"<color=#55FF55>Mua thành công +1 Cà Phê! ☕</color> (Đang có: {CoffeeBoosterUI.CurrentCoffeeCount})", Color.white);
+            ShowShopNotice($"<color=#55FF55>Mua thành công +1 Cà Phê!</color> (Đang có: {CoffeeBoosterUI.CurrentCoffeeCount})", Color.white);
             if (cardCoffee != null) StartCoroutine(PunchScaleCoroutine(cardCoffee));
             RefreshShopCards();
         }
@@ -584,7 +606,7 @@ public class ShopUIManager : MonoBehaviour
             PlayerPrefs.SetInt(ShopUpgradeData.PREFS_HAT_LEVEL, nextLevel);
             PlayerPrefs.Save();
 
-            ShowShopNotice($"<color=#55FF55>Nâng cấp Mũ Cỏ Mèo thành công lên Cấp {nextLevel}! 🧢</color>", Color.white);
+            ShowShopNotice($"<color=#55FF55>Nâng cấp Mũ Cỏ Mèo thành công lên Cấp {nextLevel}!</color>", Color.white);
             if (cardHat != null) StartCoroutine(PunchScaleCoroutine(cardHat));
             RefreshShopCards();
         }
@@ -616,7 +638,7 @@ public class ShopUIManager : MonoBehaviour
             PlayerPrefs.SetInt(ShopUpgradeData.PREFS_GLOVE_LEVEL, nextLevel);
             PlayerPrefs.Save();
 
-            ShowShopNotice($"<color=#55FF55>Nâng cấp Găng Tay thành công lên Cấp {nextLevel}! 🧤</color>", Color.white);
+            ShowShopNotice($"<color=#55FF55>Nâng cấp Găng Tay thành công lên Cấp {nextLevel}!</color>", Color.white);
             if (cardGlove != null) StartCoroutine(PunchScaleCoroutine(cardGlove));
             RefreshShopCards();
         }
@@ -660,17 +682,17 @@ public class ShopUIManager : MonoBehaviour
 
         Image img = noticeGO.GetComponent<Image>();
         img.color = new Color(0.08f, 0.09f, 0.14f, 0.95f);
-        Sprite knob = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
-        if (knob != null) img.sprite = knob;
 
-        GameObject textGO = new GameObject("Text_Notice", typeof(RectTransform));
+        // Tạo TMP ngay trong constructor (trước khi gắn cha) để Awake của TMP chạy ngay.
+        // Nếu AddComponent sau khi gắn vào Shop đang được bật, Awake bị hoãn -> outlineWidth ném NullReferenceException.
+        GameObject textGO = new GameObject("Text_Notice", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(noticeGO.transform, false);
         RectTransform rtText = textGO.GetComponent<RectTransform>();
         rtText.anchorMin = Vector2.zero;
         rtText.anchorMax = Vector2.one;
         rtText.sizeDelta = Vector2.zero;
 
-        shopNoticeText = textGO.AddComponent<TextMeshProUGUI>();
+        shopNoticeText = textGO.GetComponent<TextMeshProUGUI>();
         ApplyFont(shopNoticeText);
         shopNoticeText.fontSize = 20;
         shopNoticeText.fontStyle = FontStyles.Bold;
@@ -732,11 +754,16 @@ public class ShopUIManager : MonoBehaviour
         }
 
         tmp.color = Color.white;
+        tmp.enableVertexGradient = false;
+        tmp.overrideColorTags = false;
+
+        // faceColor/outline cần material instance của TMP, chỉ có sau khi TMP đã Awake/OnEnable.
+        // Khi Shop vừa được bật lần đầu, Awake của ShopUIManager chạy trước Awake của các Text con
+        // -> set outline lúc đó ném NullReferenceException và làm hỏng cả Awake/OnEnable của Shop.
+        if (!tmp.isActiveAndEnabled) return;
         tmp.faceColor = new Color32(255, 255, 255, 255);
         tmp.outlineColor = new Color32(0, 0, 0, 255);
         tmp.outlineWidth = 0.2f;
-        tmp.enableVertexGradient = false;
-        tmp.overrideColorTags = false;
     }
 
     private void BindSpecialShopButtons()

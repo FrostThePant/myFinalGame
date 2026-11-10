@@ -206,7 +206,7 @@ public class CoffeeBoosterUI : MonoBehaviour
 
         // Hiệu ứng phản hồi
         PlayPunchAnimation();
-        ShowNotice($"+{staminaRestoreAmount:F0} Thể Lực! ☕", Color.white);
+        ShowNotice($"+{staminaRestoreAmount:F0} Thể Lực!", Color.white);
     }
 
     /// <summary>
@@ -216,7 +216,7 @@ public class CoffeeBoosterUI : MonoBehaviour
     {
         AddCoffee(3);
         PlayPunchAnimation();
-        ShowNotice($"+3 Cà Phê! ☕ ({CurrentCoffeeCount})", Color.white);
+        ShowNotice($"+3 Cà Phê! ({CurrentCoffeeCount})", Color.white);
         Debug.Log($"<color=white><b>[CoffeeBooster] Nạp +3 Cốc! Hiện có: {CurrentCoffeeCount}</b></color>");
     }
 
@@ -541,10 +541,12 @@ public class CoffeeBoosterUI : MonoBehaviour
         targetTMP.overrideColorTags = false;
     }
 
-    private Sprite GetOrCreateCircleSprite()
+    private static Sprite cachedCircleSprite;
+
+    // Sprite tròn tạo bằng code (UI/Skin/Knob.psd không tồn tại trong runtime build)
+    public static Sprite GetOrCreateCircleSprite()
     {
-        Sprite knob = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
-        if (knob != null) return knob;
+        if (cachedCircleSprite != null) return cachedCircleSprite;
 
         int size = 64;
         Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
@@ -561,7 +563,8 @@ public class CoffeeBoosterUI : MonoBehaviour
             }
         }
         tex.Apply();
-        return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        cachedCircleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return cachedCircleSprite;
     }
 
     private Sprite GetOrCreateCoffeeIcon()
