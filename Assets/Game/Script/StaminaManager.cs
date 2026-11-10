@@ -8,14 +8,11 @@ public class StaminaManager : MonoBehaviour
     [SerializeField] private float staminaRegenRate = 15f; 
     private float currentStamina;
 
-    
     private float staminaSpentOnCurrentCat = 0f;
 
-    
     private bool isHolding = false;
     private float lastHoldConsumeTime = -1f;
 
-    
     public event Action<float, float> OnStaminaChanged; 
     public event Action OnExhausted;                
 
@@ -25,6 +22,9 @@ public class StaminaManager : MonoBehaviour
 
     private void Awake()
     {
+        // Đọc cấp độ Găng Tay Ma Thuật từ Shop (Cấp 1: 100, mỗi cấp tiếp theo +10 thể lực tối đa)
+        int gloveLevel = PlayerPrefs.GetInt("GloveLevel", 1);
+        maxStamina = 100f + (gloveLevel - 1) * 10f;
         currentStamina = maxStamina;
     }
 
@@ -57,7 +57,6 @@ public class StaminaManager : MonoBehaviour
         }
     }
 
-   
     public bool TryConsumeStamina(float cost)
     {
         if (currentStamina >= cost)
@@ -68,12 +67,10 @@ public class StaminaManager : MonoBehaviour
             return true;
         }
 
-       
         OnExhausted?.Invoke();
         return false;
     }
 
-    
     public bool ConsumeHoldingStamina(float drainPerSecond)
     {
         isHolding = true;
@@ -88,7 +85,6 @@ public class StaminaManager : MonoBehaviour
             return true;
         }
 
-        
         isHolding = false;
         lastHoldConsumeTime = -1f;
         OnExhausted?.Invoke();
@@ -101,8 +97,6 @@ public class StaminaManager : MonoBehaviour
         lastHoldConsumeTime = -1f;
     }
 
-   
-    
     public void RefundSpentStamina()
     {
         currentStamina += staminaSpentOnCurrentCat;
@@ -111,12 +105,10 @@ public class StaminaManager : MonoBehaviour
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
     }
 
-  
     public void ResetSpentStamina()
     {
         staminaSpentOnCurrentCat = 0f;
     }
-
 
     public void UpgradeMaxStamina(float bonus)
     {
@@ -124,4 +116,20 @@ public class StaminaManager : MonoBehaviour
         currentStamina = maxStamina;
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
     }
+
+    /// <summary>
+    /// Hồi phục ngay lập tức một lượng thể lực (dùng cho Booster Cốc Cà Phê)
+    /// </summary>
+    public void RestoreStamina(float amount)
+    {
+        if (amount <= 0f) return;
+        currentStamina = Mathf.Min(currentStamina + amount, maxStamina);
+        OnStaminaChanged?.Invoke(currentStamina, maxStamina);
+        Debug.Log($"<color=#00FF7F><b>[StaminaManager] Hồi phục +{amount} thể lực!</b> Hiện có: {currentStamina:F1}/{maxStamina}</color>");
+    }
+
+    /// <summary>
+    /// Kiểm tra xem thể lực hiện tại đã đầy hay chưa (để tránh uống phí cà phê)
+    /// </summary>
+    public bool IsStaminaFull => currentStamina >= maxStamina;
 }

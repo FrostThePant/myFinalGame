@@ -55,6 +55,7 @@ public class GameManager : MonoBehaviour
 
         remainingCats = totalCatsInMatch;
         EnsureRuntimeHUD();
+        EnsureCoffeeBooster();
     }
 
 
@@ -141,6 +142,35 @@ public class GameManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Đảm bảo luôn có nút Booster Cà phê ở góc dưới bên phải màn hình
+    /// </summary>
+    private void EnsureCoffeeBooster()
+    {
+        CoffeeBoosterUI existing = FindFirstObjectByType<CoffeeBoosterUI>();
+        if (existing != null)
+        {
+            existing.EnsureUI();
+            return;
+        }
+
+        GameObject canvasGO = GameObject.Find("HUD_Canvas");
+        if (canvasGO == null)
+        {
+            Canvas canvas = FindFirstObjectByType<Canvas>();
+            if (canvas != null) canvasGO = canvas.gameObject;
+        }
+
+        if (canvasGO != null)
+        {
+            GameObject boosterGO = new GameObject("CoffeeBooster");
+            boosterGO.transform.SetParent(canvasGO.transform, false);
+            CoffeeBoosterUI booster = boosterGO.AddComponent<CoffeeBoosterUI>();
+            booster.EnsureUI();
+            Debug.Log("<color=green>[GameManager] Đã khởi tạo CoffeeBoosterUI trên HUD_Canvas thành công!</color>");
+        }
+    }
+
     private TextMeshProUGUI CreateOrGetRuntimeTMP(
         Transform parent, string name, string defaultText,
         Vector2 anchorMin, Vector2 anchorMax, Vector2 pivot,
@@ -192,6 +222,7 @@ public class GameManager : MonoBehaviour
 
         // Đảm bảo cập nhật lại lần nữa nếu cần
         EnsureRuntimeHUD();
+        EnsureCoffeeBooster();
 
         // Đăng ký lắng nghe sự kiện từ GrassManager
         if (grassManager != null)
@@ -329,10 +360,8 @@ public class GameManager : MonoBehaviour
 
     private void AddFurToWallet(int amount)
     {
-        // Ví dụ lưu vào PlayerPrefs đơn giản cho prototype:
-        int currentWallet = PlayerPrefs.GetInt("TotalFurBalls", 0);
-        PlayerPrefs.SetInt("TotalFurBalls", currentWallet + amount);
-        PlayerPrefs.Save();
+        // Sử dụng CurrencyManager tập trung để lưu và phát sự kiện
+        CurrencyManager.AddFur(amount);
     }
 
     private void HandleGrassChanged(int current, int max)

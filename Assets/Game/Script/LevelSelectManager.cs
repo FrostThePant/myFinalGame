@@ -100,6 +100,7 @@ public class LevelSelectManager : MonoBehaviour
         ApplyInstantLayout(currentIndex);
         UpdateCardTexts();
         UpdateStarsAndArrows();
+        UpdateCardTexts();
     }
 
     void OnDisable()
@@ -321,6 +322,19 @@ public class LevelSelectManager : MonoBehaviour
         StartCoroutine(TransitionToLevel(targetIndex));
     }
 
+    public static int GetRequiredHatLevel(int levelIndex) => levelIndex + 1;
+    public static int GetRequiredGloveLevel(int levelIndex) => levelIndex + 1;
+
+    public static bool IsLevelUnlocked(int levelIndex, out int reqHat, out int reqGlove, out int curHat, out int curGlove)
+    {
+        reqHat = GetRequiredHatLevel(levelIndex);
+        reqGlove = GetRequiredGloveLevel(levelIndex);
+        curHat = PlayerPrefs.GetInt("GrassHatLevel", 1);
+        curGlove = PlayerPrefs.GetInt("GloveLevel", 1);
+
+        return (curHat >= reqHat && curGlove >= reqGlove);
+    }
+
     private void UpdateCardTexts()
     {
         if (levelCards == null) return;
@@ -328,12 +342,33 @@ public class LevelSelectManager : MonoBehaviour
         {
             if (levelCards[i] == null) continue;
             TextMeshProUGUI tmp = levelCards[i].GetComponentInChildren<TextMeshProUGUI>();
+
+            string rawName = (allLevels != null && i < allLevels.Length && allLevels[i] != null)
+                ? allLevels[i].levelName
+                : ("DAY " + (i + 1));
+
+            bool isUnlocked = IsLevelUnlocked(i, out int reqHat, out int reqGlove, out int curHat, out int curGlove);
+
             if (tmp != null)
             {
-                if (allLevels != null && i < allLevels.Length && allLevels[i] != null)
-                    tmp.text = allLevels[i].levelName;
+                if (i == 0)
+                {
+                    tmp.text = $"{rawName}\n<size=52%><color=#A8E6CF>✓ Mở khóa (Tân Thủ)</color></size>";
+                }
+                else if (isUnlocked)
+                {
+                    tmp.text = $"{rawName}\n<size=46%><color=#A8E6CF>✓ Mũ Lv.{reqHat} &bull; Găng Lv.{reqGlove}</color></size>";
+                }
                 else
-                    tmp.text = "DAY " + (i + 1);
+                {
+                    tmp.text = $"{rawName}\n<size=46%><color=#FF8B94>🔒 Cần Mũ Lv.{reqHat} & Găng Lv.{reqGlove}</color></size>";
+                }
+            }
+
+            Image cardImg = levelCards[i].GetComponent<Image>();
+            if (cardImg != null)
+            {
+                cardImg.color = isUnlocked ? Color.white : new Color(0.72f, 0.72f, 0.78f, 1f);
             }
         }
     }
@@ -462,6 +497,7 @@ public class LevelSelectManager : MonoBehaviour
         currentIndex = toIndex;
         ApplyInstantLayout(currentIndex);
         UpdateStarsAndArrows();
+        UpdateCardTexts();
 
         isAnimating = false;
     }
@@ -568,12 +604,148 @@ public class LevelSelectManager : MonoBehaviour
             ? allLevels[currentIndex].levelName 
             : ("DAY " + (currentIndex + 1));
 
+        // Kiểm tra yêu cầu cấp độ của Mũ Cỏ Mèo và Găng Tay Ma Thuật
+        if (!IsLevelUnlocked(currentIndex, out int reqHat, out int reqGlove, out int curHat, out int curGlove))
+        {
+            Debug.LogWarning($"[LevelSelectManager] Chưa đủ điều kiện vào {lvlName}! Cần Mũ Lv.{reqHat} (hiện có Lv.{curHat}) và Găng Lv.{reqGlove} (hiện có Lv.{curGlove})");
+
+            // Rung lắc thẻ để cảnh báo
+            if (currentIndex >= 0 && currentIndex < levelCards.Length && levelCards[currentIndex] != null)
+            {
+                StartCoroutine(ShakeCardCoroutine(levelCards[currentIndex].transform));
+            }
+
+            // Hiện thông báo nổi trên màn hình
+            ShowNotice($"<color=#FF6666><b>CHƯA ĐỦ ĐIỀU KIỆN!</b></color>\nCần Mũ Cỏ Mèo Lv.{reqHat} & Găng Tay Lv.{reqGlove} để vào {lvlName}!\n<i>(Hãy tới Quầy Shop để nâng cấp)</i>");
+            return;
+        }
+
         Debug.Log($"<color=cyan>[LevelSelectManager] Bắt đầu chơi: {lvlName} (Index: {currentIndex})</color>");
 
         PlayerPrefs.SetInt("SelectedLevelIndex", currentIndex);
         PlayerPrefs.Save();
 
         SceneManager.LoadScene("GameScene");
+    }
+
+    private IEnumerator ShakeCardCoroutine(Transform target)
+    {
+        Vector3 origPos = target.localPosition;
+        float elapsed = 0f;
+        float duration = 0.3f;
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float offset = Mathf.Sin(elapsed * 45f) * 14f * (1f - elapsed / duration);
+            target.localPosition = origPos + new Vector3(offset, 0f, 0f);
+            yield return null;
+        }
+        target.localPosition = origPos;
+    }
+
+    private TextMeshProUGUI noticeTMP;
+    private Coroutine noticeRoutine;
+
+    private void EnsureNoticeUI()
+    {
+        if (noticeTMP != null) return;
+
+        Transform baseT = transform.Find("Base");
+        if (baseT == null) baseT = transform;
+
+        Transform existing = baseT.Find("Level_Notice_Banner");
+        if (existing != null)
+        {
+            noticeTMP = existing.GetComponentInChildren<TextMeshProUGUI>();
+            return;
+        }
+
+        GameObject bannerGO = new GameObject("Level_Notice_Banner", typeof(RectTransform), typeof(Image));
+        bannerGO.transform.SetParent(baseT, false);
+
+        RectTransform rt = bannerGO.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0.5f, 0.5f);
+        rt.anchorMax = new Vector2(0.5f, 0.5f);
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(0f, cardsCenterY);
+        rt.sizeDelta = new Vector2(620f, 120f);
+
+        Image img = bannerGO.GetComponent<Image>();
+        img.color = new Color(0.08f, 0.09f, 0.14f, 0.96f);
+        Sprite knob = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
+        if (knob != null) img.sprite = knob;
+
+        GameObject textGO = new GameObject("Notice_Text", typeof(RectTransform));
+        textGO.transform.SetParent(bannerGO.transform, false);
+        RectTransform rtText = textGO.GetComponent<RectTransform>();
+        rtText.anchorMin = Vector2.zero;
+        rtText.anchorMax = Vector2.one;
+        rtText.sizeDelta = Vector2.zero;
+
+        noticeTMP = textGO.AddComponent<TextMeshProUGUI>();
+        ApplyFont(noticeTMP);
+        noticeTMP.fontSize = 20;
+        noticeTMP.fontStyle = FontStyles.Bold;
+        noticeTMP.alignment = TextAlignmentOptions.Center;
+        noticeTMP.color = Color.white;
+
+        bannerGO.SetActive(false);
+    }
+
+    private void ShowNotice(string message)
+    {
+        EnsureNoticeUI();
+        if (noticeTMP == null) return;
+
+        if (noticeRoutine != null) StopCoroutine(noticeRoutine);
+        noticeRoutine = StartCoroutine(NoticeBannerCoroutine(message));
+    }
+
+    private IEnumerator NoticeBannerCoroutine(string message)
+    {
+        GameObject bannerGO = noticeTMP.transform.parent.gameObject;
+        bannerGO.SetActive(true);
+        noticeTMP.text = message;
+
+        RectTransform rt = bannerGO.GetComponent<RectTransform>();
+        rt.localScale = Vector3.one * 0.9f;
+
+        float elapsed = 0f;
+        float duration = 2.0f;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.unscaledDeltaTime;
+            float t = elapsed / duration;
+
+            if (t < 0.15f)
+            {
+                rt.localScale = Vector3.Lerp(Vector3.one * 0.9f, Vector3.one, t / 0.15f);
+            }
+
+            yield return null;
+        }
+
+        bannerGO.SetActive(false);
+        noticeRoutine = null;
+    }
+
+    private void ApplyFont(TextMeshProUGUI tmp)
+    {
+        if (tmp == null) return;
+        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
+        if (font == null) font = TMP_Settings.defaultFontAsset;
+        if (font != null)
+        {
+            tmp.font = font;
+            if (font.material != null) tmp.fontSharedMaterial = font.material;
+        }
+        tmp.color = Color.white;
+        tmp.faceColor = new Color32(255, 255, 255, 255);
+        tmp.outlineColor = new Color32(0, 0, 0, 255);
+        tmp.outlineWidth = 0.2f;
+        tmp.enableVertexGradient = false;
+        tmp.overrideColorTags = false;
     }
 
     public void ClosePanel()
