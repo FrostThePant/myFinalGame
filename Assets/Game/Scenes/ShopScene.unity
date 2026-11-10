@@ -2619,21 +2619,45 @@ MonoBehaviour:
   lines:
   - text: Hello howdy!
     speaker: 1
+    focusTarget: 1
   - text: Seem like someone do not have ability to affort the education payment.
     speaker: 1
+    focusTarget: 1
   - text: ....
     speaker: 0
+    focusTarget: 1
   - text: No need to worry! Just working hard and i'm gonna pay for ya
     speaker: 1
+    focusTarget: 1
+  - text: Qua quay ben kia de mua sam vat pham va nang cap dung cu nhe!
+    speaker: 1
+    focusTarget: 2
+  - text: Con khi da san sang nhan viec bat meo, hay buoc toi canh cua nay!
+    speaker: 1
+    focusTarget: 3
   - text: Good Luck ;)
     speaker: 1
+    focusTarget: 1
   - text: 'Alr bet :L '
     speaker: 0
+    focusTarget: 1
   - text: ' '
     speaker: -1
+    focusTarget: 1
   textSpeed: 0.075
   delaySpeed: 1.5
   autoAdvance: 1
+  playerTarget: {fileID: 0}
+  shopTarget: {fileID: 0}
+  doorTarget: {fileID: 0}
+  shopGlowObject: {fileID: 0}
+  doorGlowObject: {fileID: 0}
+  shopGlowColor: {r: 1, g: 0.85, b: 0.25, a: 0.85}
+  doorGlowColor: {r: 0.25, g: 0.85, b: 1, a: 0.85}
+  targetCamera: {fileID: 0}
+  cameraPanDuration: 0.8
+  introDialogPrefKey: HasSeenIntroDialog
+  resetDialogButton: {fileID: 0}
 --- !u!114 &312516157
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9756,7 +9780,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 0, g: 0, b: 0, a: 0.92156863}
+  m_Color: {r: 0, g: 0, b: 0, a: 0}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
