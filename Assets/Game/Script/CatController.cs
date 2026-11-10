@@ -464,6 +464,9 @@ public class CatController : MonoBehaviour
 
         isHitboxHitSuccess = true;
         hasMissedHitbox = false;
+        // LaneHitbox đã xóa mèo khỏi danh sách của nó khi đấm trúng, nên sẽ không gọi OnExitHitbox nữa
+        // -> tự reset cờ để không bị kẹt "đang ở trong Hitbox" khi mèo đã bị đẩy lùi ra xa
+        isInHitbox = false;
 
         // Hủy coroutine đẩy lùi cũ nếu đang chạy để không bị đè:
         if (pushbackCoroutine != null)
@@ -572,7 +575,17 @@ public class CatController : MonoBehaviour
 
     private void Capture()
     {
+        if (currentState == State.Captured || currentState == State.Escaped) return;
         currentState = State.Captured;
+
+        // Dừng hẳn và tắt va chạm: mèo đang co nhỏ (0.15s) không được trôi tiếp vào Player
+        // (nếu không sẽ bị tính thêm 1 lần "lọt" -> trừ Cỏ và trừ số mèo còn lại 2 lần)
+        rb2d.linearVelocity = Vector2.zero;
+        foreach (Collider2D col in GetComponentsInChildren<Collider2D>())
+        {
+            col.enabled = false;
+        }
+
         OnCaptured?.Invoke(this, catData);
 
         if (GameManager.Instance != null)
@@ -609,6 +622,8 @@ public class CatController : MonoBehaviour
     {
         if (other.CompareTag("Player"))
         {
+            // Mèo đã bị bắt (đang co nhỏ) hoặc đã tính lọt rồi thì bỏ qua
+            if (currentState == State.Captured || currentState == State.Escaped) return;
             currentState = State.Escaped;
             OnReachedPlayer?.Invoke(this, catData);
 
