@@ -292,7 +292,7 @@ public class GameManager : MonoBehaviour
         UpdateUI();
 
         // Nếu hết mèo mà người chơi vẫn còn Cỏ -> Vẫn tính Thắng!
-        if (remainingCats <= 0 && !grassManager.IsGameOver)
+        if (remainingCats <= 0 && (grassManager == null || !grassManager.IsGameOver))
         {
             TriggerVictory();
         }

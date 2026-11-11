@@ -353,15 +353,15 @@ public class LevelSelectManager : MonoBehaviour
             {
                 if (i == 0)
                 {
-                    tmp.text = $"{rawName}\n<size=52%><color=#A8E6CF>✓ Mở khóa (Tân Thủ)</color></size>";
+                    tmp.text = $"{rawName}\n<size=52%><color=#A8E6CF>Mở khóa (Tân Thủ)</color></size>";
                 }
                 else if (isUnlocked)
                 {
-                    tmp.text = $"{rawName}\n<size=46%><color=#A8E6CF>✓ Mũ Lv.{reqHat} &bull; Găng Lv.{reqGlove}</color></size>";
+                    tmp.text = $"{rawName}\n<size=46%><color=#A8E6CF>Mũ Lv.{reqHat} - Găng Lv.{reqGlove}</color></size>";
                 }
                 else
                 {
-                    tmp.text = $"{rawName}\n<size=46%><color=#FF8B94>🔒 Cần Mũ Lv.{reqHat} & Găng Lv.{reqGlove}</color></size>";
+                    tmp.text = $"{rawName}\n<size=46%><color=#FF8B94>Cần Mũ Lv.{reqHat} & Găng Lv.{reqGlove}</color></size>";
                 }
             }
 
@@ -672,17 +672,16 @@ public class LevelSelectManager : MonoBehaviour
 
         Image img = bannerGO.GetComponent<Image>();
         img.color = new Color(0.08f, 0.09f, 0.14f, 0.96f);
-        Sprite knob = Resources.GetBuiltinResource<Sprite>("UI/Skin/Knob.psd");
-        if (knob != null) img.sprite = knob;
 
-        GameObject textGO = new GameObject("Notice_Text", typeof(RectTransform));
+        // Tạo TMP trong constructor để Awake của TMP chạy ngay (tránh NullReferenceException khi set outlineWidth)
+        GameObject textGO = new GameObject("Notice_Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(bannerGO.transform, false);
         RectTransform rtText = textGO.GetComponent<RectTransform>();
         rtText.anchorMin = Vector2.zero;
         rtText.anchorMax = Vector2.one;
         rtText.sizeDelta = Vector2.zero;
 
-        noticeTMP = textGO.AddComponent<TextMeshProUGUI>();
+        noticeTMP = textGO.GetComponent<TextMeshProUGUI>();
         ApplyFont(noticeTMP);
         noticeTMP.fontSize = 20;
         noticeTMP.fontStyle = FontStyles.Bold;
@@ -741,11 +740,14 @@ public class LevelSelectManager : MonoBehaviour
             if (font.material != null) tmp.fontSharedMaterial = font.material;
         }
         tmp.color = Color.white;
+        tmp.enableVertexGradient = false;
+        tmp.overrideColorTags = false;
+
+        // outline cần material instance, chỉ có sau khi TMP đã Awake/OnEnable
+        if (!tmp.isActiveAndEnabled) return;
         tmp.faceColor = new Color32(255, 255, 255, 255);
         tmp.outlineColor = new Color32(0, 0, 0, 255);
         tmp.outlineWidth = 0.2f;
-        tmp.enableVertexGradient = false;
-        tmp.overrideColorTags = false;
     }
 
     public void ClosePanel()
