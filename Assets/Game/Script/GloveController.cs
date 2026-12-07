@@ -28,6 +28,10 @@ public class GloveController : MonoBehaviour
     [Header("--- DỮ LIỆU GĂNG & THỂ LỰC ---")]
     [SerializeField] private GloveData gloveData;
     [SerializeField] private StaminaManager staminaManager;
+
+    [Header("--- ÂM THANH (FMOD) ---")]
+    public FMODUnity.EventReference catHitSFX;
+    public FMODUnity.EventReference catMissSFX;
     
 
     [Header("--- INPUT BUFFER (GAME TỐC ĐỘ CAO) ---")]
@@ -37,11 +41,11 @@ public class GloveController : MonoBehaviour
     private LaneHitbox.LaneDirection lastBufferLane;
 
     [Header("--- GÓC 5 HƯỚNG ---")]
-    [SerializeField] private float angleA = 70f;   // Left
-    [SerializeField] private float angleQ = 35f;   // UpLeft
-    [SerializeField] private float angleW = 0f;    // Up
-    [SerializeField] private float angleE = -35f;  // UpRight
-    [SerializeField] private float angleD = -70f;  // Right
+    [SerializeField] private float angleA = 70f;
+    [SerializeField] private float angleQ = 35f;
+    [SerializeField] private float angleW = 0f;
+    [SerializeField] private float angleE = -35f;
+    [SerializeField] private float angleD = -70f;
 
     public void SetAngles(float a, float q, float w, float e, float d)
     {
@@ -54,7 +58,7 @@ public class GloveController : MonoBehaviour
 
     private float currentTargetAngle = 0f;
 
-    public enum GloveState { Ready, Stunned, Holding }
+    public enum GloveState { Ready, Holding }
     private GloveState currentState = GloveState.Ready;
 
     private Key currentHoldingKey = Key.None;
@@ -64,9 +68,25 @@ public class GloveController : MonoBehaviour
     public int GloveCA => gloveData != null ? gloveData.ControlAbility : 0;
     public Transform TipTransform => tipTransform;
 
-    /// <summary>
-    /// Kiểm tra người chơi có đang chủ động ấn giữ phím theo hướng của con mèo này hay không
-    /// </summary>
+    public void RefundStamina()
+    {
+        if (staminaManager != null)
+        {
+            float refund = gloveData != null ? gloveData.StaminaCostPerMove : 15f;
+            staminaManager.RestoreStamina(refund);
+        }
+    }
+
+    public void PlayHitSFX()
+    {
+        if (!catHitSFX.IsNull) FMODUnity.RuntimeManager.PlayOneShot(catHitSFX);
+    }
+
+    public void PlayMissSFX()
+    {
+        if (!catMissSFX.IsNull) FMODUnity.RuntimeManager.PlayOneShot(catMissSFX);
+    }
+
     public bool IsHoldingTowardsCat(CatController cat)
     {
         if (cat == null) return false;
@@ -87,29 +107,24 @@ public class GloveController : MonoBehaviour
             return;
         }
 
-        // Tự động tính tốc độ xoay tương ứng thời gian 0.05s giữa 2 hướng liền kề:
         UpdateRotateSpeed();
 
-        // Tự động tìm GameObject con mang tên "Tip" nếu chưa kéo trong Inspector
         if (tipTransform == null)
         {
             tipTransform = transform.Find("Tip");
         }
 
-        // Tự động tìm Player nếu chưa gán
         if (playerTransform == null)
         {
             GameObject player = GameObject.FindGameObjectWithTag("Player");
             if (player != null) playerTransform = player.transform;
         }
 
-        // Tự động tìm StaminaManager nếu chưa gán
         if (staminaManager == null)
         {
             staminaManager = FindFirstObjectByType<StaminaManager>();
         }
 
-        // Đảm bảo HitboxManager tồn tại trong scene
         EnsureHitboxManager();
     }
 
@@ -159,14 +174,11 @@ public class GloveController : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Cho phép LaneHitbox kiểm tra xem người chơi có vừa bấm sớm trong vòng buffer window không
-    /// </summary>
     public bool ConsumeBufferForLane(LaneHitbox.LaneDirection lane)
     {
         if (lastBufferLane == lane && (Time.time - lastBufferTime) <= inputBufferWindow)
         {
-            lastBufferTime = -1f; // Tiêu thụ buffer
+            lastBufferTime = -1f;
             return true;
         }
         return false;
@@ -175,7 +187,26 @@ public class GloveController : MonoBehaviour
     private void HandleInput()
     {
         if (Keyboard.current == null) return;
-        if (currentState == GloveState.Stunned) return;
+
+        bool isPaused = Time.timeScale == 0f || (PauseManager.Instance != null && PauseManager.Instance.IsPaused);
+        bool isMatchEnded = GameManager.Instance != null && GameManager.Instance.CurrentMatchState != GameManager.MatchState.Playing;
+        if (isPaused || isMatchEnded)
+        {
+            if (currentHoldingKey != Key.None || currentState == GloveState.Holding)
+            {
+                ReleaseCurrentHold();
+            }
+            return;
+        }
+
+        if (staminaManager != null && staminaManager.IsExhausted)
+        {
+            if (currentHoldingKey != Key.None || currentState == GloveState.Holding)
+            {
+                ReleaseCurrentHold();
+            }
+            return;
+        }
 
         var keyboard = Keyboard.current;
         CheckKeyPress(keyboard.aKey, Key.A, angleA, LaneHitbox.LaneDirection.Left);
@@ -193,7 +224,6 @@ public class GloveController : MonoBehaviour
         {
             if (staminaManager.TryConsumeStamina(gloveData.StaminaCostPerMove))
             {
-                // Nếu người chơi chuyển sang phím hướng khác khi đang giữ phím cũ, giải phóng phím cũ:
                 if (currentHoldingKey != Key.None && currentHoldingKey != keyEnum)
                 {
                     ReleaseCurrentHold();
@@ -202,14 +232,15 @@ public class GloveController : MonoBehaviour
                 currentTargetAngle = targetAngle;
                 currentHoldingKey = keyEnum;
 
-                // Ghi nhận vào Input Buffer cho game tốc độ cao:
                 lastBufferTime = Time.time;
                 lastBufferLane = laneDir;
 
-                // Kiểm tra va chạm ô Hitbox của hướng này:
                 if (HitboxManager.Instance != null)
                 {
-                    HitboxManager.Instance.HandleLaneInput(laneDir);
+                    if (!HitboxManager.Instance.HandleLaneInput(laneDir))
+                    {
+                        PlayMissSFX();
+                    }
                 }
             }
         }
@@ -249,7 +280,6 @@ public class GloveController : MonoBehaviour
 
     private void UpdateHoldState(Keyboard keyboard)
     {
-        // 1. Kiểm tra an toàn: Nếu người chơi đã nhả toàn bộ các phím lane trên bàn phím
         if (!IsAnyLaneKeyPressed(keyboard))
         {
             if (currentState == GloveState.Holding || currentHoldingKey != Key.None || (staminaManager != null && staminaManager.IsHolding))
@@ -259,23 +289,19 @@ public class GloveController : MonoBehaviour
             return;
         }
 
-        // 2. Nếu không giữ phím nào cụ thể:
         if (currentHoldingKey == Key.None) return;
 
         var keyControl = keyboard[currentHoldingKey];
-        // Nếu phím đang theo dõi không còn được đè (người chơi đã nhả phím):
         if (keyControl == null || !keyControl.isPressed)
         {
             ReleaseCurrentHold();
             return;
         }
 
-        // 3. Phím đang thực sự được đè -> Tiêu hao thể lực theo thời gian và duy trì trạng thái Holding:
         if (staminaManager.ConsumeHoldingStamina(gloveData.StaminaCostPerSecHolding))
         {
             currentState = GloveState.Holding;
 
-            // Nếu chưa có target cat, kiểm tra xem có quái Hold nào đang trong tầm găng tay không:
             if (currentTargetCat == null)
             {
                 Vector3 centerPos = playerTransform != null ? playerTransform.position : transform.position;
@@ -308,7 +334,6 @@ public class GloveController : MonoBehaviour
         }
         else
         {
-            // Hết thể lực khi đang giữ:
             ReleaseCurrentHold();
         }
     }
@@ -335,8 +360,6 @@ public class GloveController : MonoBehaviour
 
         currentHoldingKey = Key.None;
 
-        // CHỈ xóa target khi người chơi nhả phím quái Hold.
-        // Với quái MultiTap: Người chơi PHẢI nhả phím để ấn tiếp các cú đấm sau nên KHÔNG ĐƯỢC XÓA target!
         if (currentTargetCat != null && currentTargetCat.Data != null && currentTargetCat.Data.InteractionType == InteractionType.Hold)
         {
             currentTargetCat.OnHoldReleased();
@@ -363,14 +386,9 @@ public class GloveController : MonoBehaviour
         {
             Vector3 centerPos = playerTransform != null ? playerTransform.position : transform.position;
 
-            // KIỂM TRA ĐIỀU KIỆN CHẶN / BẮT:
-            // 1. Quái đã bị lỡ / đầu đã vượt qua khỏi găng -> KHÔNG THỂ BẮT
-            // 2. MultiTap: Bắt buộc phải Timing Hit ở Hitbox
-            // 3. Hold: Bắt buộc người chơi phải đang chủ động ấn giữ phím theo hướng này
-            // 4. Instant: Guard stance hoặc Timing Hit
             if (!cat.CanInteractWithGlove(currentTargetAngle, centerPos))
             {
-                return; // Không đủ điều kiện bắt -> Quái chạy xuyên qua tiếp, đâm vào Player!
+                return;
             }
 
             currentTargetCat = cat;
@@ -382,20 +400,19 @@ public class GloveController : MonoBehaviour
                 cat.OnCaptured -= HandleCatCaptured;
                 cat.OnCaptured += HandleCatCaptured;
 
-                // Thưởng hồi thể lực nếu người chơi chủ động bấm chuẩn nhịp Hitbox (Timing Hit / Parry)
-                if (isTimingHit)
+                PlayHitSFX();
+
+                if (staminaManager != null && cat.Data != null &&
+                    (cat.Data.InteractionType == InteractionType.Instant ||
+                     (isTimingHit && cat.Data.InteractionType != InteractionType.Hold)))
                 {
-                    staminaManager.RefundSpentStamina();
+                    RefundStamina();
                 }
 
                 if (gloveData.TouchVFX != null)
                 {
                     Instantiate(gloveData.TouchVFX, transform.position, Quaternion.identity);
                 }
-            }
-            else
-            {
-                StartCoroutine(StunRoutine(0.5f));
             }
         }
     }
@@ -423,28 +440,7 @@ public class GloveController : MonoBehaviour
                 cat.OnHoldReleased();
                 currentTargetCat = null;
             }
-            // Với MultiTap: Mèo bị đấm nảy lùi ra xa nên rời trigger tạm thời.
-            // KHÔNG gán currentTargetCat = null để người chơi tiếp tục combo đấm liên hoàn!
         }
-    }
-
-    private IEnumerator StunRoutine(float duration)
-    {
-        ReleaseCurrentHold();
-        currentState = GloveState.Stunned;
-
-        Vector3 originalPos = transform.localPosition;
-        float elapsed = 0f;
-
-        while (elapsed < duration)
-        {
-            transform.localPosition = originalPos + (Vector3)(UnityEngine.Random.insideUnitCircle * 0.1f);
-            elapsed += Time.deltaTime;
-            yield return null;
-        }
-
-        transform.localPosition = originalPos;
-        currentState = GloveState.Ready;
     }
 
     public void ApplyGloveHitboxSize()

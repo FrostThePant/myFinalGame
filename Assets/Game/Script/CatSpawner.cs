@@ -32,6 +32,10 @@ public class CatSpawner : MonoBehaviour
     [SerializeField] private float spawnInterval = 4f;
     private float spawnTimer = 0f;
 
+    [Header("--- DỮ LIỆU CÁC MÀN CHƠI (TỰ ĐỘNG THEO SELECTED LEVEL) ---")]
+    [Tooltip("Danh sách 10 LevelData (nếu để trống, hệ thống sẽ tự nạp từ Resources/Levels)")]
+    [SerializeField] private LevelData[] allLevels;
+
     [Header("--- ĐỊNH MỨC SỐ LƯỢNG TỪNG LOẠI MÈO ---")]
     [Tooltip("Cấu hình số lượng cụ thể cho từng con mèo trong màn chơi này")]
     [SerializeField] private List<CatSpawnConfig> catConfigs = new List<CatSpawnConfig>();
@@ -41,14 +45,14 @@ public class CatSpawner : MonoBehaviour
 
     private void Start()
     {
-        // Tự động tìm Player nếu chưa kéo tay
         if (playerTransform == null)
         {
             GameObject player = GameObject.FindGameObjectWithTag("Player");
             if (player != null) playerTransform = player.transform;
         }
 
-        // 1. Tính tổng số mèo của toàn bộ màn chơi:
+        LoadCurrentLevelConfig();
+
         totalCatsToSpawn = 0;
         foreach (var config in catConfigs)
         {
@@ -59,24 +63,62 @@ public class CatSpawner : MonoBehaviour
             }
         }
 
-        // 2. Báo tổng số mèo sang GameManager để cập nhật UI:
         if (GameManager.Instance != null && totalCatsToSpawn > 0)
         {
             GameManager.Instance.SetTotalCats(totalCatsToSpawn);
         }
     }
 
+    private void LoadCurrentLevelConfig()
+    {
+        int selectedIndex = PlayerPrefs.GetInt("SelectedLevelIndex", 0);
+        LevelData currentLevel = null;
+
+        if (allLevels != null && selectedIndex >= 0 && selectedIndex < allLevels.Length && allLevels[selectedIndex] != null)
+        {
+            currentLevel = allLevels[selectedIndex];
+        }
+        else
+        {
+            LevelData[] loaded = Resources.LoadAll<LevelData>("Levels");
+            if (loaded != null && loaded.Length > 0)
+            {
+                System.Array.Sort(loaded, (a, b) => a.levelNumber.CompareTo(b.levelNumber));
+                if (selectedIndex >= 0 && selectedIndex < loaded.Length)
+                {
+                    currentLevel = loaded[selectedIndex];
+                }
+            }
+        }
+
+        if (currentLevel != null)
+        {
+            spawnInterval = currentLevel.spawnInterval;
+            if (currentLevel.catConfigs != null && currentLevel.catConfigs.Count > 0)
+            {
+                catConfigs = new List<CatSpawnConfig>();
+                foreach (var cfg in currentLevel.catConfigs)
+                {
+                    catConfigs.Add(new CatSpawnConfig
+                    {
+                        catData = cfg.catData,
+                        spawnCount = cfg.spawnCount,
+                        currentSpawned = 0
+                    });
+                }
+            }
+            Debug.Log($"<color=cyan><b>[CatSpawner] Đã tải thành công {currentLevel.levelName} ({currentLevel.totalCatsInMatch} Mèo, Tốc độ {spawnInterval}s)</b></color>");
+        }
+    }
+
     private void Update()
     {
-        // Nếu trận đấu đã kết thúc (Thắng hoặc Thua) thì dừng sinh quái
         if (GameManager.Instance != null && GameManager.Instance.CurrentMatchState != GameManager.MatchState.Playing)
             return;
 
-        // Nếu đã sinh đủ số lượng mèo của màn chơi thì dừng lại
         if (totalSpawnedCount >= totalCatsToSpawn)
             return;
 
-        // Đếm giờ mỗi 4 giây
         spawnTimer += Time.deltaTime;
         if (spawnTimer >= spawnInterval)
         {
@@ -89,7 +131,6 @@ public class CatSpawner : MonoBehaviour
     {
         if (spawnPoints.Length == 0 || catPrefab == null || catConfigs.Count == 0) return;
 
-        // 1. Lọc ra danh sách những loài mèo VẪN CÒN lượt sinh:
         List<CatSpawnConfig> availablePool = new List<CatSpawnConfig>();
         foreach (var config in catConfigs)
         {
@@ -99,25 +140,26 @@ public class CatSpawner : MonoBehaviour
             }
         }
 
-        // Nếu túi đã hết sạch quái thì dừng lại:
         if (availablePool.Count == 0) return;
 
-        // 2. Bốc ngẫu nhiên 1 loại mèo trong số những con CÒN LƯỢT:
         int randomIndex = Random.Range(0, availablePool.Count);
         CatSpawnConfig chosenConfig = availablePool[randomIndex];
 
-        // 3. Chọn 1 trong 5 điểm Spawn ngẫu nhiên:
         Transform chosenSpawnPoint = spawnPoints[Random.Range(0, spawnPoints.Length)];
 
-        // 4. Sinh mèo và nạp dữ liệu:
         GameObject newCat = Instantiate(catPrefab, chosenSpawnPoint.position, Quaternion.identity);
-        chosenConfig.currentSpawned++; // Tăng số lượng đã sinh của loài này
+        chosenConfig.currentSpawned++;
         totalSpawnedCount++;
 
         CatController catController = newCat.GetComponent<CatController>();
         if (catController != null)
         {
             catController.ApplyData(chosenConfig.catData);
+
+            if (chosenConfig.catData != null)
+            {
+                MeowPediaManager.UnlockCat(chosenConfig.catData);
+            }
 
             if (playerTransform != null)
             {

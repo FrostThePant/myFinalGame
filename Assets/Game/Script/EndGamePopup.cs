@@ -13,16 +13,16 @@ public class EndGamePopup : MonoBehaviour
 
     [Header("--- TIÊU ĐỀ ---")]
     [SerializeField] private TextMeshProUGUI titleText;
-    [SerializeField] private Color victoryTitleColor = new Color(0.2f, 0.95f, 0.35f, 1f); // Xanh lá
-    [SerializeField] private Color defeatTitleColor = new Color(1f, 0.3f, 0.3f, 1f);       // Đỏ
+    [SerializeField] private Color victoryTitleColor = new Color(0.2f, 0.95f, 0.35f, 1f);
+    [SerializeField] private Color defeatTitleColor = new Color(1f, 0.3f, 0.3f, 1f);
 
     [Header("--- SỐ SAO (KHI THẮNG) ---")]
     [Tooltip("Vùng chứa các ngôi sao (sẽ ẩn đi khi Thua)")]
     [SerializeField] private GameObject starsContainer;
     [Tooltip("Mảng chứa 3 ngôi sao (Image)")]
     [SerializeField] private Image[] starImages;
-    [SerializeField] private Color starActiveColor = new Color(1f, 0.85f, 0.1f, 1f);         // Vàng sáng
-    [SerializeField] private Color starInactiveColor = new Color(0.4f, 0.4f, 0.4f, 0.5f);     // Xám mờ
+    [SerializeField] private Color starActiveColor = new Color(1f, 0.85f, 0.1f, 1f);
+    [SerializeField] private Color starInactiveColor = new Color(0.4f, 0.4f, 0.4f, 0.5f);
 
     [Header("--- BÚI LÔNG THƯỞNG ---")]
     [Tooltip("Text hiển thị số Búi Lông nhận được")]
@@ -38,11 +38,25 @@ public class EndGamePopup : MonoBehaviour
     [SerializeField] private TextMeshProUGUI rightButtonText;
 
     [Header("--- CẤU HÌNH MÀN CHƠI ---")]
-    [Tooltip("Tổng số màn chơi tối đa (mặc định 3 Day: 1, 2, 3)")]
-    [SerializeField] private int maxLevels = 3;
+    [Tooltip("Tổng số màn chơi tối đa (mặc định 10 Day)")]
+    [SerializeField] private int maxLevels = 10;
+
+    [Header("--- ÂM THANH (FMOD) ---")]
+    public FMODUnity.EventReference victorySFX;
+    public FMODUnity.EventReference defeatSFX;
 
     private bool isVictory = false;
     private int currentFur = 0;
+
+    private int GetTotalLevels()
+    {
+        LevelData[] all = Resources.LoadAll<LevelData>("Levels");
+        if (all != null && all.Length > 0)
+        {
+            return all.Length;
+        }
+        return maxLevels > 0 ? maxLevels : 10;
+    }
 
     private void Awake()
     {
@@ -52,7 +66,6 @@ public class EndGamePopup : MonoBehaviour
 
     private void Start()
     {
-        // Đăng ký lắng nghe sự kiện Thắng / Thua từ GameManager
         if (GameManager.Instance != null)
         {
             GameManager.Instance.OnMatchVictory += ShowVictory;
@@ -64,7 +77,6 @@ public class EndGamePopup : MonoBehaviour
 
     private void OnDestroy()
     {
-        // Hủy lắng nghe sự kiện khi đóng Scene
         if (GameManager.Instance != null)
         {
             GameManager.Instance.OnMatchVictory -= ShowVictory;
@@ -77,19 +89,16 @@ public class EndGamePopup : MonoBehaviour
         if (leftButton != null)
         {
             leftButton.onClick.RemoveAllListeners();
-            leftButton.onClick.AddListener(OnLeftButtonClicked);
+            leftButton.onClick.AddListener(() => { GameManager.Instance?.PlayUIClickSFX(); OnLeftButtonClicked(); });
         }
 
         if (rightButton != null)
         {
             rightButton.onClick.RemoveAllListeners();
-            rightButton.onClick.AddListener(OnRightButtonClicked);
+            rightButton.onClick.AddListener(() => { GameManager.Instance?.PlayUIClickSFX(); OnRightButtonClicked(); });
         }
     }
 
-    // ==========================================
-    // 1. XỬ LÝ KHI CHIẾN THẮNG
-    // ==========================================
     public void ShowVictory(int totalFur)
     {
         EnsureUI();
@@ -97,10 +106,8 @@ public class EndGamePopup : MonoBehaviour
         isVictory = true;
         currentFur = totalFur;
 
-        // Tính số sao dựa trên Cỏ mèo còn lại
         int stars = CalculateStars();
 
-        // Lưu kỷ lục sao vào PlayerPrefs cho màn này
         int currentLevelIndex = PlayerPrefs.GetInt("SelectedLevelIndex", 0);
         int levelNumber = currentLevelIndex + 1;
         string starKey = "Level_" + levelNumber + "_Stars";
@@ -111,7 +118,6 @@ public class EndGamePopup : MonoBehaviour
             PlayerPrefs.Save();
         }
 
-        // Mở khóa màn chơi tiếp theo (nếu dùng UnlockedLevelIndex)
         int unlocked = PlayerPrefs.GetInt("UnlockedLevelIndex", 0);
         if (currentLevelIndex + 1 > unlocked)
         {
@@ -119,56 +125,52 @@ public class EndGamePopup : MonoBehaviour
             PlayerPrefs.Save();
         }
 
-        // Cập nhật giao diện
         if (titleText != null)
         {
-            titleText.text = "CHIẾN THẮNG!";
+            titleText.text = "VICTORY!";
             titleText.color = victoryTitleColor;
         }
 
-        // Hiện cụm sao và đổi màu
         if (starsContainer != null)
         {
             starsContainer.SetActive(true);
         }
         UpdateStarDisplay(stars);
 
-        // Hiển thị số lông nhận được (100%)
         if (furRewardText != null)
         {
-            furRewardText.text = $"Búi lông nhận được: <color=#FFD700>+{totalFur}</color>";
+            furRewardText.text = $"Fur collected: <color=#FFD700>+{totalFur}</color>";
         }
 
-        // Nút bên trái: Về Shop
-        if (leftButtonText != null) leftButtonText.text = "Về Shop";
+        if (leftButtonText != null) leftButtonText.text = "Back to Shop";
 
-        // Nút bên phải: Chơi Tiếp (hoặc Hoàn Thành nếu đã là màn cuối cùng)
         if (rightButtonText != null)
         {
-            if (currentLevelIndex + 1 >= maxLevels)
+            int effectiveMax = GetTotalLevels();
+            if (currentLevelIndex + 1 >= effectiveMax)
             {
-                rightButtonText.text = "Hoàn Thành";
+                rightButtonText.text = "Finish";
             }
             else if (!IsNextLevelUnlocked(currentLevelIndex + 1))
             {
-                // Màn tiếp theo cần nâng cấp Mũ/Găng ở Shop -> cho chơi lại màn hiện tại
-                rightButtonText.text = "Chơi Lại";
+                rightButtonText.text = "Replay";
             }
             else
             {
-                rightButtonText.text = "Chơi Tiếp";
+                rightButtonText.text = "Next Day";
             }
         }
 
         BindButtonEvents();
 
-        // Bật popup với hiệu ứng phóng to nảy nhẹ
+        if (!victorySFX.IsNull)
+        {
+            FMODUnity.RuntimeManager.PlayOneShot(victorySFX);
+        }
+
         OpenPopup();
     }
 
-    // ==========================================
-    // 2. XỬ LÝ KHI THẤT BẠI
-    // ==========================================
     public void ShowDefeat(int keptFur)
     {
         EnsureUI();
@@ -176,49 +178,45 @@ public class EndGamePopup : MonoBehaviour
         isVictory = false;
         currentFur = keptFur;
 
-        // Cập nhật tiêu đề Thất Bại
         if (titleText != null)
         {
-            titleText.text = "THẤT BẠI!";
+            titleText.text = "DEFEAT!";
             titleText.color = defeatTitleColor;
         }
 
-        // Ẩn cụm sao (theo đúng yêu cầu màn Thua không hiện sao)
         if (starsContainer != null)
         {
             starsContainer.SetActive(false);
         }
 
-        // Hiển thị số lông giữ lại (25%)
         if (furRewardText != null)
         {
-            furRewardText.text = $"Búi lông giữ lại: <color=#FFD700>+{keptFur}</color>";
+            furRewardText.text = $"Fur kept: <color=#FFD700>+{keptFur}</color>";
         }
 
-        // Nút bên trái: Về Shop
-        if (leftButtonText != null) leftButtonText.text = "Về Shop";
+        if (leftButtonText != null) leftButtonText.text = "Back to Shop";
 
-        // Nút bên phải: Chơi Lại
-        if (rightButtonText != null) rightButtonText.text = "Chơi Lại";
+        if (rightButtonText != null) rightButtonText.text = "Replay";
 
         BindButtonEvents();
 
-        // Bật popup
+        if (!defeatSFX.IsNull)
+        {
+            FMODUnity.RuntimeManager.PlayOneShot(defeatSFX);
+        }
+
         OpenPopup();
     }
 
-    // ==========================================
-    // 3. TÍNH TOÁN SAO DỰA TRÊN CỎ MÈO
-    // ==========================================
     private int CalculateStars()
     {
         GrassManager grassMgr = FindFirstObjectByType<GrassManager>();
         if (grassMgr != null)
         {
-            // Còn 3 Cỏ (nguyên vẹn) = 3 Sao
-            // Còn 2 Cỏ = 2 Sao
-            // Còn 1 Cỏ = 1 Sao
-            return Mathf.Clamp(grassMgr.CurrentGrass, 1, 3);
+            int lostGrass = grassMgr.MaxGrass - grassMgr.CurrentGrass;
+            if (lostGrass <= 0) return 3;
+            if (lostGrass >= 3) return 1;
+            return 2;
         }
 
         return 3;
@@ -228,7 +226,6 @@ public class EndGamePopup : MonoBehaviour
     {
         if (starsContainer == null) return;
 
-        // 1. Cập nhật nếu dùng Image (Sprite hình sao)
         if (starImages != null && starImages.Length > 0)
         {
             for (int i = 0; i < starImages.Length; i++)
@@ -239,7 +236,6 @@ public class EndGamePopup : MonoBehaviour
             }
         }
 
-        // 2. Cập nhật nếu dùng TextMeshPro (ký tự ★)
         TextMeshProUGUI[] starTMPs = starsContainer.GetComponentsInChildren<TextMeshProUGUI>(true);
         if (starTMPs != null && starTMPs.Length > 0)
         {
@@ -252,9 +248,6 @@ public class EndGamePopup : MonoBehaviour
         }
     }
 
-    // ==========================================
-    // 4. XỬ LÝ CLICK 2 NÚT
-    // ==========================================
     private static bool IsNextLevelUnlocked(int levelIndex)
     {
         return LevelSelectManager.IsLevelUnlocked(levelIndex, out _, out _, out _, out _);
@@ -262,7 +255,10 @@ public class EndGamePopup : MonoBehaviour
 
     public void OnLeftButtonClicked()
     {
-        // Trở về Shop
+        MainMenuManager.ReturnDirectlyToShop = true;
+        PlayerPrefs.SetInt("ReturnDirectlyToShop", 1);
+        PlayerPrefs.Save();
+
         if (GameManager.Instance != null)
         {
             GameManager.Instance.ReturnToShop();
@@ -279,28 +275,28 @@ public class EndGamePopup : MonoBehaviour
         {
             int currentLevelIndex = PlayerPrefs.GetInt("SelectedLevelIndex", 0);
             int nextLevelIndex = currentLevelIndex + 1;
+            int effectiveMax = GetTotalLevels();
 
-            if (nextLevelIndex < maxLevels && !IsNextLevelUnlocked(nextLevelIndex))
+            if (nextLevelIndex < effectiveMax && !IsNextLevelUnlocked(nextLevelIndex))
             {
-                // Chưa đủ cấp Mũ/Găng cho màn tiếp theo (giống điều kiện ở bảng chọn màn) -> chơi lại màn hiện tại
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             }
-            else if (nextLevelIndex < maxLevels)
+            else if (nextLevelIndex < effectiveMax)
             {
-                // Tăng level và nạp lại GameScene để bắt đầu màn tiếp theo
                 PlayerPrefs.SetInt("SelectedLevelIndex", nextLevelIndex);
                 PlayerPrefs.Save();
                 SceneManager.LoadScene(SceneManager.GetActiveScene().name);
             }
             else
             {
-                // Đã hoàn thành hết tất cả màn chơi -> Về Shop
+                MainMenuManager.ReturnDirectlyToShop = true;
+                PlayerPrefs.SetInt("ReturnDirectlyToShop", 1);
+                PlayerPrefs.Save();
                 SceneManager.LoadScene("ShopScene");
             }
         }
         else
         {
-            // Chơi lại đúng màn chơi hiện tại
             if (GameManager.Instance != null)
             {
                 GameManager.Instance.RestartMatch();
@@ -312,15 +308,11 @@ public class EndGamePopup : MonoBehaviour
         }
     }
 
-    // ==========================================
-    // 5. ANIMATION MỞ POPUP
-    // ==========================================
     private void OpenPopup()
     {
         gameObject.SetActive(true);
         if (popupPanel != null) popupPanel.SetActive(true);
 
-        // Đưa lên lớp trên cùng của Canvas để không bị che
         transform.SetAsLastSibling();
 
         StopCoroutine("AnimatePopup");
@@ -342,7 +334,6 @@ public class EndGamePopup : MonoBehaviour
             elapsed += Time.unscaledDeltaTime;
             float t = Mathf.Clamp01(elapsed / duration);
 
-            // Easing overshoot nảy nhẹ
             float s = 1.6f;
             t = t - 1f;
             float ease = (t * t * ((s + 1f) * t + s) + 1f);
@@ -354,12 +345,8 @@ public class EndGamePopup : MonoBehaviour
         boxTransform.localScale = Vector3.one;
     }
 
-    // ==========================================
-    // 6. TỰ ĐỘNG TÌM HOẶC KHỞI TẠO UI (CHỐNG LỖI)
-    // ==========================================
     private void EnsureUI()
     {
-        // 1. Thử tìm popupPanel trong Scene nếu chưa kéo Inspector
         if (popupPanel == null)
         {
             Transform t = transform.Find("EndGamePopup");
@@ -374,7 +361,6 @@ public class EndGamePopup : MonoBehaviour
             }
         }
 
-        // 2. Nếu đã có panel trong scene, tự map các child theo tên
         if (popupPanel != null)
         {
             Transform box = popupPanel.transform.Find("Popup_Box");
@@ -398,17 +384,14 @@ public class EndGamePopup : MonoBehaviour
             return;
         }
 
-        // 3. Nếu hoàn toàn chưa có GameObject UI nào, tự động sinh đầy đủ UI hoàn chỉnh
         BuildDefaultUI();
     }
 
     private void BuildDefaultUI()
     {
-        // Tìm Canvas hiện có trong Scene
         Canvas canvas = FindFirstObjectByType<Canvas>();
         if (canvas == null) return;
 
-        // Panel nền mờ toàn màn hình (chặn click chuột xuyên ra gameplay)
         popupPanel = new GameObject("EndGamePopup", typeof(RectTransform), typeof(Image));
         popupPanel.transform.SetParent(canvas.transform, false);
         RectTransform rtOverlay = popupPanel.GetComponent<RectTransform>();
@@ -421,7 +404,6 @@ public class EndGamePopup : MonoBehaviour
         imgOverlay.color = new Color(0f, 0f, 0f, 0.78f);
         imgOverlay.raycastTarget = true;
 
-        // Khung hộp ở giữa (Popup_Box)
         GameObject boxGO = new GameObject("Popup_Box", typeof(RectTransform), typeof(Image));
         boxGO.transform.SetParent(popupPanel.transform, false);
         RectTransform rtBox = boxGO.GetComponent<RectTransform>();
@@ -432,9 +414,8 @@ public class EndGamePopup : MonoBehaviour
         rtBox.sizeDelta = new Vector2(650, 480);
 
         Image imgBox = boxGO.GetComponent<Image>();
-        imgBox.color = new Color(0.12f, 0.13f, 0.18f, 0.98f); // Màu xanh đen hiện đại
+        imgBox.color = new Color(0.12f, 0.13f, 0.18f, 0.98f);
 
-        // Tiêu đề (Text_Title)
         GameObject titleGO = new GameObject("Text_Title", typeof(RectTransform), typeof(TextMeshProUGUI));
         titleGO.transform.SetParent(boxGO.transform, false);
         RectTransform rtTitle = titleGO.GetComponent<RectTransform>();
@@ -445,12 +426,11 @@ public class EndGamePopup : MonoBehaviour
         rtTitle.sizeDelta = new Vector2(550, 70);
 
         titleText = titleGO.GetComponent<TextMeshProUGUI>();
-        titleText.text = "KẾT QUẢ";
+        titleText.text = "RESULT";
         titleText.fontSize = 50;
         titleText.fontStyle = FontStyles.Bold;
         titleText.alignment = TextAlignmentOptions.Center;
 
-        // Khung chứa Sao (StarsContainer)
         starsContainer = new GameObject("StarsContainer", typeof(RectTransform));
         starsContainer.transform.SetParent(boxGO.transform, false);
         RectTransform rtStars = starsContainer.GetComponent<RectTransform>();
@@ -478,7 +458,6 @@ public class EndGamePopup : MonoBehaviour
             starImages[i] = sImg;
         }
 
-        // Text Búi Lông (Text_FurReward)
         GameObject furGO = new GameObject("Text_FurReward", typeof(RectTransform), typeof(TextMeshProUGUI));
         furGO.transform.SetParent(boxGO.transform, false);
         RectTransform rtFur = furGO.GetComponent<RectTransform>();
@@ -489,19 +468,17 @@ public class EndGamePopup : MonoBehaviour
         rtFur.sizeDelta = new Vector2(500, 55);
 
         furRewardText = furGO.GetComponent<TextMeshProUGUI>();
-        furRewardText.text = "Búi lông: +0";
+        furRewardText.text = "Fur: +0";
         furRewardText.fontSize = 32;
         furRewardText.fontStyle = FontStyles.Bold;
         furRewardText.alignment = TextAlignmentOptions.Center;
         furRewardText.color = Color.white;
 
-        // Nút bên trái (Button_Shop)
-        leftButton = CreateStyledButton(boxGO.transform, "Button_Shop", "Về Shop",
+        leftButton = CreateStyledButton(boxGO.transform, "Button_Shop", "Back to Shop",
             new Vector2(-140, -165), new Vector2(210, 60), new Color(0.25f, 0.45f, 0.7f, 1f));
         leftButtonText = leftButton.GetComponentInChildren<TextMeshProUGUI>();
 
-        // Nút bên phải (Button_Action)
-        rightButton = CreateStyledButton(boxGO.transform, "Button_Action", "Chơi Tiếp",
+        rightButton = CreateStyledButton(boxGO.transform, "Button_Action", "Next Day",
             new Vector2(140, -165), new Vector2(210, 60), new Color(0.18f, 0.75f, 0.35f, 1f));
         rightButtonText = rightButton.GetComponentInChildren<TextMeshProUGUI>();
     }

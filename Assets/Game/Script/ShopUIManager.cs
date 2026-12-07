@@ -6,9 +6,6 @@ using UnityEngine.UI;
 using UnityEngine.InputSystem;
 using TMPro;
 
-/// <summary>
-/// Quản lý dữ liệu mốc nâng cấp và vật phẩm của Shop
-/// </summary>
 public static class ShopUpgradeData
 {
     public const string PREFS_HAT_LEVEL = "GrassHatLevel";
@@ -16,47 +13,41 @@ public static class ShopUpgradeData
     public const string PREFS_COFFEE_COUNT = "OwnedCoffeeCount";
 
     public const int MAX_UPGRADE_LEVEL = 5;
-    public const int COFFEE_PRICE = 50;
+    public const int COFFEE_PRICE = 25;
 
     public static int HatLevel => PlayerPrefs.GetInt(PREFS_HAT_LEVEL, 1);
     public static int GloveLevel => PlayerPrefs.GetInt(PREFS_GLOVE_LEVEL, 1);
     public static int CoffeeCount => PlayerPrefs.GetInt(PREFS_COFFEE_COUNT, 2);
 
-    /// <summary>
-    /// Giá nâng cấp theo cấp độ hiện tại (Cấp 1 -> 2: 100, Cấp 2 -> 3: 200, Cấp 3 -> 4: 350, Cấp 4 -> 5: 500)
-    /// </summary>
     public static int GetUpgradeCost(int currentLevel)
     {
         switch (currentLevel)
         {
-            case 1: return 100;
-            case 2: return 200;
-            case 3: return 350;
-            case 4: return 500;
+            case 1: return 40;
+            case 2: return 80;
+            case 3: return 140;
+            case 4: return 220;
             default: return 99999;
         }
     }
 }
 
-/// <summary>
-/// Quản lý toàn bộ UI Quầy Bán Hàng (Shop Counter UI) và Popup Cửa Hàng Đặc Biệt (Mua bằng tiền thật).
-/// Xử lý hiển thị tiền tệ (Lông Mèo), mua Cà phê, nâng cấp Mũ Cỏ Mèo và Găng Tay Ma Thuật.
-/// </summary>
 public class ShopUIManager : MonoBehaviour
 {
     [Header("Màn hình chính Quầy Bán Hàng (Screen 1)")]
     public GameObject shopPanel;
-    public Button backButton;               // Nút mũi tên ◀ ở góc dưới bên trái để thoát về Scene
-    public Button specialShopButton;        // Khối màu đen ở giữa (có tem SALE) để mở Popup đặc biệt
+    public GameObject shopHUDCanvas;
+    public Button backButton;
+    public Button specialShopButton;
 
     [Header("Popup Cửa Hàng Đặc Biệt (Screen 2 - Mua bằng tiền thật)")]
-    public GameObject specialShopPopup;     // Toàn bộ Popup (bao gồm cả nền mờ tối)
-    public Button closeSpecialButton;       // Nút X ở góc trên bên phải của Popup
-    public Button overlayDismissButton;     // Nút nhấn vào vùng mờ bên ngoài để đóng Popup (tùy chọn)
+    public GameObject specialShopPopup;
+    public Button closeSpecialButton;
+    public Button overlayDismissButton;
 
     [Header("Các sản phẩm thường & đặc biệt (Placeholder)")]
-    public Button[] regularProductButtons;  // Các thẻ sản phẩm bên phải quầy
-    public Button[] specialProductButtons;  // Các hàng sản phẩm đặc biệt (nút giá tiền)
+    public Button[] regularProductButtons;
+    public Button[] specialProductButtons;
 
     [Header("--- HIỂN THỊ TIỀN TỆ (LÔNG MÈO) ---")]
     [Tooltip("Text hiển thị số Lông Mèo hiện có trong ví")]
@@ -69,17 +60,19 @@ public class ShopUIManager : MonoBehaviour
     [Header("--- THÔNG BÁO NỔI TRONG SHOP ---")]
     [SerializeField] private TextMeshProUGUI shopNoticeText;
 
+    [Header("--- ÂM THANH (FMOD) ---")]
+    [Tooltip("Âm thanh phát ra khi nâng cấp thành công (Catnip Hat / Magic Gloves)")]
+    public FMODUnity.EventReference upgradeSFX;
+
     private Coroutine punchRoutine;
     private Coroutine noticeRoutine;
 
-    // Tham chiếu 3 thẻ sản phẩm
     private Transform cardCoffee;
     private Transform cardHat;
     private Transform cardGlove;
 
     private void Awake()
     {
-        // Gắn sự kiện cho các nút điều hướng chính
         if (backButton != null)
         {
             backButton.onClick.RemoveAllListeners();
@@ -104,71 +97,56 @@ public class ShopUIManager : MonoBehaviour
             overlayDismissButton.onClick.AddListener(CloseSpecialShop);
         }
 
-        // Chuẩn bị ví tiền
         EnsureWalletUI();
 
-        // Gắn sự kiện cho các gói tiền thật (SALE)
         BindSpecialShopButtons();
 
-        // Khởi tạo và liên kết logic mua bán cho 3 thẻ sản phẩm
         InitShopCards();
     }
 
     private void Start()
     {
-        // Lúc này mọi Text con đã Awake -> áp dụng lại font/viền chữ cho 3 thẻ
         RefreshShopCards();
     }
 
     private void OnEnable()
     {
-        // Khóa di chuyển của Player khi UI Quầy được bật
         SetPlayerMovement(false);
 
-        // Lắng nghe sự kiện tiền tệ thay đổi
         CurrencyManager.OnFurChanged += HandleFurChanged;
 
         EnsureWalletUI();
         UpdateCurrencyDisplay(CurrencyManager.CurrentFur, false);
 
-        // Cập nhật lại thông tin 3 thẻ
         RefreshShopCards();
     }
 
     private void OnDisable()
     {
-        // Mở lại di chuyển cho Player khi UI Quầy bị tắt
         SetPlayerMovement(true);
 
-        // Hủy đăng ký sự kiện
         CurrencyManager.OnFurChanged -= HandleFurChanged;
     }
 
     private void Update()
     {
-        // Xử lý phím ESC mượt mà theo từng tầng UI
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
             HandleEscapePress();
         }
 
-        // Phím tắt Test nhanh: Bấm F5 cộng 500 Lông
         if (Keyboard.current != null && Keyboard.current.f5Key.wasPressedThisFrame)
         {
             CurrencyManager.AddDebugFur(500);
-            ShowShopNotice("+500 Lông Mèo! (Phím F5 Test)", Color.white);
+            ShowShopNotice("+500 Cat Fur! (F5 Test)", Color.white);
         }
 
-        // Phím tắt Test: Bấm F7 reset tất cả nâng cấp về Cấp 1 & Cà phê về 2 cốc
         if (Keyboard.current != null && Keyboard.current.f7Key.wasPressedThisFrame)
         {
             ResetUpgradesForDebug();
         }
     }
 
-    /// <summary>
-    /// Mở giao diện Quầy Bán Hàng
-    /// </summary>
     public void OpenShop()
     {
         gameObject.SetActive(true);
@@ -187,10 +165,10 @@ public class ShopUIManager : MonoBehaviour
         UpdateCurrencyDisplay(CurrencyManager.CurrentFur, false);
         RefreshShopCards();
         HideShopNotice();
+        SetShopHUDVisible(false);
         SetPlayerMovement(false);
     }
 
-    // Ẩn thông báo còn sót (nếu lần trước đóng Shop khi thông báo đang hiện, coroutine bị dừng giữa chừng)
     private void HideShopNotice()
     {
         if (noticeRoutine != null)
@@ -205,9 +183,6 @@ public class ShopUIManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Đóng hoàn toàn Quầy Bán Hàng, trả lại quyền điều khiển di chuyển cho nhân vật
-    /// </summary>
     public void CloseShop()
     {
         if (specialShopPopup != null)
@@ -221,12 +196,23 @@ public class ShopUIManager : MonoBehaviour
         }
 
         SetPlayerMovement(true);
+        SetShopHUDVisible(true);
         gameObject.SetActive(false);
     }
 
-    /// <summary>
-    /// Mở Popup Cửa Hàng Đặc Biệt (khi ấn vào khối màu đen SALE ở giữa)
-    /// </summary>
+    private void SetShopHUDVisible(bool visible)
+    {
+        if (shopHUDCanvas == null)
+        {
+            shopHUDCanvas = GameObject.Find("ShopHUDCanvas");
+        }
+
+        if (shopHUDCanvas != null)
+        {
+            shopHUDCanvas.SetActive(visible);
+        }
+    }
+
     public void OpenSpecialShop()
     {
         if (specialShopPopup != null)
@@ -235,9 +221,6 @@ public class ShopUIManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Đóng Popup Cửa Hàng Đặc Biệt, quay lại giao diện Quầy Bán Hàng
-    /// </summary>
     public void CloseSpecialShop()
     {
         if (specialShopPopup != null)
@@ -296,70 +279,31 @@ public class ShopUIManager : MonoBehaviour
 
     public void EnsureWalletUI()
     {
-        if (furBalanceText != null && walletContainer != null) return;
+        if (furBalanceText != null && walletContainer != null && furIconImage != null) return;
 
         Transform parent = shopPanel != null ? shopPanel.transform : transform;
 
-        Transform existing = parent.Find("Wallet_Badge");
+        Transform existing = walletContainer != null ? walletContainer.transform : null;
+        if (existing == null) existing = parent.Find("Wallet_Badge");
         if (existing == null) existing = transform.Find("Wallet_Badge");
 
         if (existing != null)
         {
             walletContainer = existing.gameObject;
-            furBalanceText = existing.GetComponentInChildren<TextMeshProUGUI>();
-            furIconImage = existing.Find("Icon_Fur")?.GetComponent<Image>();
+            if (furBalanceText == null)
+            {
+                furBalanceText = existing.GetComponentInChildren<TextMeshProUGUI>(true);
+            }
+            if (furIconImage == null)
+            {
+                furIconImage = existing.Find("Icon_Fur")?.GetComponent<Image>();
+            }
             return;
         }
 
-        // Tạo cụm UI Badge hiển thị ví tiền
-        GameObject badgeGO = new GameObject("Wallet_Badge", typeof(RectTransform), typeof(Image));
-        badgeGO.transform.SetParent(parent, false);
-        walletContainer = badgeGO;
-
-        RectTransform rtBadge = badgeGO.GetComponent<RectTransform>();
-        // Góc trái trên (góc phải trên bị đè lên tiêu đề thẻ "Cà phê")
-        rtBadge.anchorMin = new Vector2(0f, 1f);
-        rtBadge.anchorMax = new Vector2(0f, 1f);
-        rtBadge.pivot = new Vector2(0f, 1f);
-        rtBadge.anchoredPosition = new Vector2(50f, -40f);
-        rtBadge.sizeDelta = new Vector2(230f, 60f);
-
-        Image bg = badgeGO.GetComponent<Image>();
-        bg.color = new Color(0.11f, 0.12f, 0.17f, 0.95f);
-
-        GameObject iconGO = new GameObject("Icon_Fur", typeof(RectTransform), typeof(Image));
-        iconGO.transform.SetParent(badgeGO.transform, false);
-        RectTransform rtIcon = iconGO.GetComponent<RectTransform>();
-        rtIcon.anchorMin = new Vector2(0f, 0.5f);
-        rtIcon.anchorMax = new Vector2(0f, 0.5f);
-        rtIcon.pivot = new Vector2(0.5f, 0.5f);
-        rtIcon.anchoredPosition = new Vector2(34f, 0f);
-        rtIcon.sizeDelta = new Vector2(38f, 38f);
-
-        furIconImage = iconGO.GetComponent<Image>();
-        furIconImage.color = new Color(1f, 0.85f, 0.25f, 1f);
-        furIconImage.sprite = CoffeeBoosterUI.GetOrCreateCircleSprite();
-
-        GameObject textGO = new GameObject("Text_FurAmount", typeof(RectTransform), typeof(TextMeshProUGUI));
-        textGO.transform.SetParent(badgeGO.transform, false);
-        RectTransform rtText = textGO.GetComponent<RectTransform>();
-        rtText.anchorMin = new Vector2(0f, 0f);
-        rtText.anchorMax = new Vector2(1f, 1f);
-        rtText.offsetMin = new Vector2(62f, 0f);
-        rtText.offsetMax = new Vector2(-12f, 0f);
-
-        furBalanceText = textGO.GetComponent<TextMeshProUGUI>();
-        ApplyFont(furBalanceText);
-        furBalanceText.text = "0";
-        furBalanceText.fontSize = 28;
-        furBalanceText.fontStyle = FontStyles.Bold;
-        furBalanceText.alignment = TextAlignmentOptions.MidlineLeft;
-        furBalanceText.color = new Color(1f, 0.94f, 0.65f, 1f);
+        Debug.LogWarning("[ShopUIManager] Không tìm thấy Wallet_Badge trong ShopPanel! Hãy kiểm tra tham chiếu UI ví tiền trong Inspector.");
     }
 
-    // =========================================================================
-    // HỆ THỐNG MUA BÁN & NÂNG CẤP (BƯỚC 4)
-    // =========================================================================
 
     private void InitShopCards()
     {
@@ -381,13 +325,25 @@ public class ShopUIManager : MonoBehaviour
             cardGlove = shelves.Find("Product_Card_1 (2)");
         }
 
-        // Đảm bảo gắn Button và Listener
         BindCardActions();
 
-        // Đảm bảo có UI Notice
+        if (cardCoffee != null)
+        {
+            Transform coffeeCountBox = cardCoffee.Find("Price_Tag (1)");
+            if (coffeeCountBox != null)
+            {
+                Button oldBtn = coffeeCountBox.GetComponent<Button>();
+                if (oldBtn != null) Destroy(oldBtn);
+
+                if (coffeeCountBox.GetComponent<UnityEngine.EventSystems.EventTrigger>() == null)
+                {
+                    coffeeCountBox.gameObject.AddComponent<UnityEngine.EventSystems.EventTrigger>();
+                }
+            }
+        }
+
         EnsureShopNotice();
 
-        // Cập nhật nội dung hiển thị
         RefreshShopCards();
     }
 
@@ -411,7 +367,6 @@ public class ShopUIManager : MonoBehaviour
 
     private void BindCardClick(Transform card, UnityEngine.Events.UnityAction action)
     {
-        // 1. Gắn vào Price_Tag
         Transform priceTag = card.Find("Price_Tag");
         if (priceTag != null)
         {
@@ -421,19 +376,14 @@ public class ShopUIManager : MonoBehaviour
             btn.onClick.AddListener(action);
         }
 
-        // 2. Gắn vào chính Card để bấm đâu cũng mua được
         Button cardBtn = card.GetComponent<Button>();
         if (cardBtn == null) cardBtn = card.gameObject.AddComponent<Button>();
         cardBtn.onClick.RemoveAllListeners();
         cardBtn.onClick.AddListener(action);
     }
 
-    /// <summary>
-    /// Làm mới thông tin hiển thị trên 3 thẻ sản phẩm
-    /// </summary>
     public void RefreshShopCards()
     {
-        // 1. Thẻ Cà Phê
         if (cardCoffee != null)
         {
             TextMeshProUGUI nameTMP = cardCoffee.Find("desBox/Text_Name")?.GetComponent<TextMeshProUGUI>();
@@ -444,26 +394,25 @@ public class ShopUIManager : MonoBehaviour
             if (nameTMP != null)
             {
                 ApplyFont(nameTMP);
-                nameTMP.text = "Cà phê";
+                nameTMP.text = "Coffee";
             }
             if (descTMP != null)
             {
                 ApplyFont(descTMP);
-                descTMP.text = "Hồi phục 20 thể lực ngay lập tức";
+                descTMP.text = "Instantly restores 20 stamina";
             }
             if (countTMP != null)
             {
                 ApplyFont(countTMP);
-                countTMP.text = $"Đang có: {CoffeeBoosterUI.CurrentCoffeeCount}";
+                countTMP.text = $"Owned: {CoffeeBoosterUI.CurrentCoffeeCount}";
             }
             if (priceTMP != null)
             {
                 ApplyFont(priceTMP);
-                priceTMP.text = $"{ShopUpgradeData.COFFEE_PRICE} Lông";
+                priceTMP.text = $"{ShopUpgradeData.COFFEE_PRICE} Fur";
             }
         }
 
-        // 2. Thẻ Mũ Cỏ Mèo
         if (cardHat != null)
         {
             int hatLevel = ShopUpgradeData.HatLevel;
@@ -477,17 +426,17 @@ public class ShopUIManager : MonoBehaviour
                 if (nameTMP != null)
                 {
                     ApplyFont(nameTMP);
-                    nameTMP.text = $"Mũ cỏ mèo Cấp: {hatLevel}";
+                    nameTMP.text = $"Catnip Hat Lv: {hatLevel}";
                 }
                 if (descTMP != null)
                 {
                     ApplyFont(descTMP);
-                    descTMP.text = $"Tăng Cỏ Mèo lên {3 + hatLevel} mạng (chịu thêm mèo xổng)";
+                    descTMP.text = $"Increases Catnip to {3 + hatLevel} lives (more cat slips)";
                 }
                 if (priceTMP != null)
                 {
                     ApplyFont(priceTMP);
-                    priceTMP.text = $"Lv.{hatLevel + 1}: {cost} Lông";
+                    priceTMP.text = $"Lv.{hatLevel + 1}: {cost} Fur";
                 }
             }
             else
@@ -495,22 +444,21 @@ public class ShopUIManager : MonoBehaviour
                 if (nameTMP != null)
                 {
                     ApplyFont(nameTMP);
-                    nameTMP.text = $"Mũ cỏ mèo Cấp: 5 (TỐI ĐA)";
+                    nameTMP.text = "Catnip Hat Lv: 5 (MAX)";
                 }
                 if (descTMP != null)
                 {
                     ApplyFont(descTMP);
-                    descTMP.text = $"Đã đạt lượng Cỏ Mèo tối đa (7 mạng)";
+                    descTMP.text = "Max Catnip lives reached (7 lives)";
                 }
                 if (priceTMP != null)
                 {
                     ApplyFont(priceTMP);
-                    priceTMP.text = "TỐI ĐA";
+                    priceTMP.text = "MAX";
                 }
             }
         }
 
-        // 3. Thẻ Găng Tay Ma Thuật
         if (cardGlove != null)
         {
             int gloveLevel = ShopUpgradeData.GloveLevel;
@@ -524,17 +472,17 @@ public class ShopUIManager : MonoBehaviour
                 if (nameTMP != null)
                 {
                     ApplyFont(nameTMP);
-                    nameTMP.text = $"Găng tay ma thuật Cấp: {gloveLevel}";
+                    nameTMP.text = $"Magic Gloves Lv: {gloveLevel}";
                 }
                 if (descTMP != null)
                 {
                     ApplyFont(descTMP);
-                    descTMP.text = $"Tăng Thể Lực Tối Đa lên {100 + gloveLevel * 10} điểm";
+                    descTMP.text = $"Increases Max Stamina to {100 + gloveLevel * 10} pts";
                 }
                 if (priceTMP != null)
                 {
                     ApplyFont(priceTMP);
-                    priceTMP.text = $"Lv.{gloveLevel + 1}: {cost} Lông";
+                    priceTMP.text = $"Lv.{gloveLevel + 1}: {cost} Fur";
                 }
             }
             else
@@ -542,31 +490,28 @@ public class ShopUIManager : MonoBehaviour
                 if (nameTMP != null)
                 {
                     ApplyFont(nameTMP);
-                    nameTMP.text = $"Găng tay ma thuật Cấp: 5 (TỐI ĐA)";
+                    nameTMP.text = "Magic Gloves Lv: 5 (MAX)";
                 }
                 if (descTMP != null)
                 {
                     ApplyFont(descTMP);
-                    descTMP.text = $"Đã đạt Thể Lực tối đa (150 điểm)";
+                    descTMP.text = "Max Stamina reached (150 pts)";
                 }
                 if (priceTMP != null)
                 {
                     ApplyFont(priceTMP);
-                    priceTMP.text = "TỐI ĐA";
+                    priceTMP.text = "MAX";
                 }
             }
         }
     }
 
-    /// <summary>
-    /// Mua Cà phê (+1 cốc, trừ 50 Lông)
-    /// </summary>
     public void BuyCoffee()
     {
         int price = ShopUpgradeData.COFFEE_PRICE;
         if (!CurrencyManager.HasEnoughFur(price))
         {
-            ShowShopNotice($"<color=#FF5555>Không đủ Lông Mèo! (Cần {price} Lông)</color>", Color.white);
+            ShowShopNotice($"<color=#FF5555>Not enough Cat Fur! (Need {price} Fur)</color>", Color.white);
             if (cardCoffee != null) StartCoroutine(PunchScaleCoroutine(cardCoffee));
             return;
         }
@@ -574,28 +519,25 @@ public class ShopUIManager : MonoBehaviour
         if (CurrencyManager.TrySpendFur(price))
         {
             CoffeeBoosterUI.AddCoffee(1);
-            ShowShopNotice($"<color=#55FF55>Mua thành công +1 Cà Phê!</color> (Đang có: {CoffeeBoosterUI.CurrentCoffeeCount})", Color.white);
+            ShowShopNotice($"<color=#55FF55>Bought +1 Coffee!</color> (Owned: {CoffeeBoosterUI.CurrentCoffeeCount})", Color.white);
             if (cardCoffee != null) StartCoroutine(PunchScaleCoroutine(cardCoffee));
             RefreshShopCards();
         }
     }
 
-    /// <summary>
-    /// Nâng cấp Mũ Cỏ Mèo
-    /// </summary>
     public void UpgradeGrassHat()
     {
         int currentLevel = ShopUpgradeData.HatLevel;
         if (currentLevel >= ShopUpgradeData.MAX_UPGRADE_LEVEL)
         {
-            ShowShopNotice("<color=#FFD700>Mũ Cỏ Mèo đã đạt cấp TỐI ĐA!</color>", Color.white);
+            ShowShopNotice("<color=#FFD700>Catnip Hat is already at MAX level!</color>", Color.white);
             return;
         }
 
         int cost = ShopUpgradeData.GetUpgradeCost(currentLevel);
         if (!CurrencyManager.HasEnoughFur(cost))
         {
-            ShowShopNotice($"<color=#FF5555>Không đủ Lông Mèo! (Cần {cost} Lông)</color>", Color.white);
+            ShowShopNotice($"<color=#FF5555>Not enough Cat Fur! (Need {cost} Fur)</color>", Color.white);
             if (cardHat != null) StartCoroutine(PunchScaleCoroutine(cardHat));
             return;
         }
@@ -606,28 +548,26 @@ public class ShopUIManager : MonoBehaviour
             PlayerPrefs.SetInt(ShopUpgradeData.PREFS_HAT_LEVEL, nextLevel);
             PlayerPrefs.Save();
 
-            ShowShopNotice($"<color=#55FF55>Nâng cấp Mũ Cỏ Mèo thành công lên Cấp {nextLevel}!</color>", Color.white);
+            PlayUpgradeSFX();
+            ShowShopNotice($"<color=#55FF55>Upgraded Catnip Hat to Lv.{nextLevel}!</color>", Color.white);
             if (cardHat != null) StartCoroutine(PunchScaleCoroutine(cardHat));
             RefreshShopCards();
         }
     }
 
-    /// <summary>
-    /// Nâng cấp Găng Tay Ma Thuật
-    /// </summary>
     public void UpgradeMagicGlove()
     {
         int currentLevel = ShopUpgradeData.GloveLevel;
         if (currentLevel >= ShopUpgradeData.MAX_UPGRADE_LEVEL)
         {
-            ShowShopNotice("<color=#FFD700>Găng Tay Ma Thuật đã đạt cấp TỐI ĐA!</color>", Color.white);
+            ShowShopNotice("<color=#FFD700>Magic Gloves are already at MAX level!</color>", Color.white);
             return;
         }
 
         int cost = ShopUpgradeData.GetUpgradeCost(currentLevel);
         if (!CurrencyManager.HasEnoughFur(cost))
         {
-            ShowShopNotice($"<color=#FF5555>Không đủ Lông Mèo! (Cần {cost} Lông)</color>", Color.white);
+            ShowShopNotice($"<color=#FF5555>Not enough Cat Fur! (Need {cost} Fur)</color>", Color.white);
             if (cardGlove != null) StartCoroutine(PunchScaleCoroutine(cardGlove));
             return;
         }
@@ -638,15 +578,21 @@ public class ShopUIManager : MonoBehaviour
             PlayerPrefs.SetInt(ShopUpgradeData.PREFS_GLOVE_LEVEL, nextLevel);
             PlayerPrefs.Save();
 
-            ShowShopNotice($"<color=#55FF55>Nâng cấp Găng Tay thành công lên Cấp {nextLevel}!</color>", Color.white);
+            PlayUpgradeSFX();
+            ShowShopNotice($"<color=#55FF55>Upgraded Magic Gloves to Lv.{nextLevel}!</color>", Color.white);
             if (cardGlove != null) StartCoroutine(PunchScaleCoroutine(cardGlove));
             RefreshShopCards();
         }
     }
 
-    /// <summary>
-    /// Reset toàn bộ nâng cấp về Cấp 1 và Cà phê về 2 cốc (Phím F7 Test)
-    /// </summary>
+    private void PlayUpgradeSFX()
+    {
+        if (!upgradeSFX.IsNull)
+        {
+            FMODUnity.RuntimeManager.PlayOneShot(upgradeSFX);
+        }
+    }
+
     public void ResetUpgradesForDebug()
     {
         PlayerPrefs.SetInt(ShopUpgradeData.PREFS_HAT_LEVEL, 1);
@@ -654,7 +600,7 @@ public class ShopUIManager : MonoBehaviour
         PlayerPrefs.SetInt(ShopUpgradeData.PREFS_COFFEE_COUNT, 2);
         PlayerPrefs.Save();
 
-        ShowShopNotice("<color=#00FFFF>Đã Reset Mũ Lv.1, Găng Lv.1, Cà phê 2 cốc! (F7)</color>", Color.white);
+        ShowShopNotice("<color=#00FFFF>Reset Hat Lv.1, Gloves Lv.1, Coffee x2! (F7)</color>", Color.white);
         RefreshShopCards();
     }
 
@@ -683,8 +629,6 @@ public class ShopUIManager : MonoBehaviour
         Image img = noticeGO.GetComponent<Image>();
         img.color = new Color(0.08f, 0.09f, 0.14f, 0.95f);
 
-        // Tạo TMP ngay trong constructor (trước khi gắn cha) để Awake của TMP chạy ngay.
-        // Nếu AddComponent sau khi gắn vào Shop đang được bật, Awake bị hoãn -> outlineWidth ném NullReferenceException.
         GameObject textGO = new GameObject("Text_Notice", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(noticeGO.transform, false);
         RectTransform rtText = textGO.GetComponent<RectTransform>();
@@ -744,8 +688,7 @@ public class ShopUIManager : MonoBehaviour
     {
         if (tmp == null) return;
 
-        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-        if (font == null) font = TMP_Settings.defaultFontAsset;
+        TMP_FontAsset font = TMP_Settings.defaultFontAsset;
 
         if (font != null)
         {
@@ -757,9 +700,6 @@ public class ShopUIManager : MonoBehaviour
         tmp.enableVertexGradient = false;
         tmp.overrideColorTags = false;
 
-        // faceColor/outline cần material instance của TMP, chỉ có sau khi TMP đã Awake/OnEnable.
-        // Khi Shop vừa được bật lần đầu, Awake của ShopUIManager chạy trước Awake của các Text con
-        // -> set outline lúc đó ném NullReferenceException và làm hỏng cả Awake/OnEnable của Shop.
         if (!tmp.isActiveAndEnabled) return;
         tmp.faceColor = new Color32(255, 255, 255, 255);
         tmp.outlineColor = new Color32(0, 0, 0, 255);
@@ -779,7 +719,7 @@ public class ShopUIManager : MonoBehaviour
                     btn.onClick.RemoveAllListeners();
                     btn.onClick.AddListener(() =>
                     {
-                        ShowShopNotice($"<color=#FFD700>[Gói #{index}] Tính năng mua bằng tiền thật sẽ cập nhật sau!</color>", Color.white);
+                        ShowShopNotice($"<color=#FFD700>[Pack #{index}] Real-money purchases coming soon!</color>", Color.white);
                         Debug.Log($"<color=yellow>[Cửa Hàng Đặc Biệt] Nhấp mua gói tiền thật #{index} (Chức năng mua sẽ cập nhật sau)</color>");
                     });
                 }

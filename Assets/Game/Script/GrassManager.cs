@@ -21,7 +21,6 @@ public class GrassManager : MonoBehaviour
 
     private void Awake()
     {
-        // Đọc cấp độ Mũ Cỏ Mèo từ Shop (Cấp 1: 3 cỏ, mỗi cấp tiếp theo +1 cỏ)
         int hatLevel = PlayerPrefs.GetInt("GrassHatLevel", 1);
         maxGrass = 3 + (hatLevel - 1);
         currentGrass = maxGrass;

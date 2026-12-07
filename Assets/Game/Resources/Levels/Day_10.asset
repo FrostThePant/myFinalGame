@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e685ce60d9637a4fbeaedebf7035e85, type: 3}
+  m_Name: Day_10
+  m_EditorClassIdentifier: Assembly-CSharp::LevelData
+  levelNumber: 10
+  levelName: DAY 10
+  description: "BOSS 1: King Orange Cat (Tap x6)"
+  totalCatsInMatch: 20
+  spawnInterval: 2.5
+  crMax: 3
+  difficulty: 3.2
+  rewardFur: 150
+  catConfigs:
+  - catData: {fileID: 11400000, guid: 86f185ceccae1e14aa7567969a2bdd75, type: 2}
+    spawnCount: 19
+    currentSpawned: 0
+  - catData: {fileID: 11400000, guid: a1b2c3d4e5f60718293a4b5c6d7e8f04, type: 2}
+    spawnCount: 1
+    currentSpawned: 0

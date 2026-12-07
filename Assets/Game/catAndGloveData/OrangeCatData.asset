@@ -1,0 +1,36 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa1b6a7979d2b5a4abad2df7fac74dc9, type: 3}
+  m_Name: OrangeCatData
+  m_EditorClassIdentifier: Assembly-CSharp::CatData
+  catName: Orange Cat
+  catSprite: {fileID: -980445750054185101, guid: 4fc675ca2a2423044ba3a0fe895d661a, type: 3}
+  disappearVFX: {fileID: 842509724401993188, guid: 0f63ebb3395eff949941b9f5a1e9285c, type: 3}
+  disappearSFX:
+    Guid:
+      Data1: 752627689
+      Data2: 1074530434
+      Data3: -2040172894
+      Data4: -1928914249
+    Path: event:/SFX/catDisappear
+  controlResist: 3
+  grassRequire: 3
+  rewardFur: 6
+  moveSpeed: 15
+  interactionType: 1
+  baseSize: 2
+  requiredTapCount: 3
+  pushBackDis: 5.5
+  holdingDuration: 0
+  stretchLength: 3
+  growWhileDashing: 1
+  maxGrowthScale: 3

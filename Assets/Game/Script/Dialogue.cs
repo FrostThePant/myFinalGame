@@ -9,10 +9,10 @@ public class Dialog : MonoBehaviour
 {
     public enum FocusTargetType
     {
-        None = 0,         // Giữ nguyên tiêu điểm hiện tại
-        Player = 1,       // Camera ngắm vào Player, tắt các vòng sáng
-        ShopCounter = 2,  // Camera ngắm vào Quầy Thu Ngân & bật hiệu ứng phát sáng Quầy
-        ShopDoor = 3      // Camera ngắm vào Cửa Màn Chơi & bật hiệu ứng phát sáng Cửa
+        None = 0,
+        Player = 1,
+        ShopCounter = 2,
+        ShopDoor = 3
     }
 
     [System.Serializable]
@@ -50,8 +50,8 @@ public class Dialog : MonoBehaviour
     [SerializeField] private GameObject shopGlowObject;
     [Tooltip("Object phát sáng quanh cửa ra vào")]
     [SerializeField] private GameObject doorGlowObject;
-    [SerializeField] private Color shopGlowColor = new Color(1f, 0.85f, 0.2f, 0.85f); // Vàng ấm rực rỡ
-    [SerializeField] private Color doorGlowColor = new Color(0.2f, 0.85f, 1f, 0.85f); // Xanh neon / ngọc rực rỡ
+    [SerializeField] private Color shopGlowColor = new Color(1f, 0.85f, 0.2f, 0.85f);
+    [SerializeField] private Color doorGlowColor = new Color(0.2f, 0.85f, 1f, 0.85f);
 
     [Header("--- THIẾT LẬP CAMERA ---")]
     [Tooltip("Camera chính (Tự động tìm nếu để trống)")]
@@ -75,6 +75,7 @@ public class Dialog : MonoBehaviour
 
     private Vector3 originalCameraLocalPos = new Vector3(0.02f, 1.03f, -10f);
     private float cameraZ = -10f;
+    private bool hasRecordedOriginalCamera = false;
     private FocusTargetType currentFocus = FocusTargetType.None;
 
     private void Awake()
@@ -87,17 +88,14 @@ public class Dialog : MonoBehaviour
     {
         EnsureResetButton();
 
-        // Kiểm tra xem đã từng xem đoạn hội thoại giới thiệu chưa
         if (PlayerPrefs.GetInt(introDialogPrefKey, 0) == 1)
         {
-            // Đã xem rồi -> Không phát lại, mở tự do di chuyển cho người chơi
             SetPlayerControl(true);
             TurnOffAllGlows();
             gameObject.SetActive(false);
             return;
         }
 
-        // Lần đầu chơi -> Khóa di chuyển và phát hội thoại
         SetPlayerControl(false);
         textComponent.text = string.Empty;
         StartDialog();
@@ -140,7 +138,6 @@ public class Dialog : MonoBehaviour
         UpdateAvatar(lines[index].speaker);
         textComponent.text = string.Empty;
 
-        // Xử lý góc quay camera và vòng sáng highlight theo kịch bản câu thoại
         ApplyFocusAction(lines[index]);
 
         typingRoutine = StartCoroutine(TypeLine());
@@ -169,16 +166,27 @@ public class Dialog : MonoBehaviour
     {
         StopTyping();
 
-        // Đánh dấu đã xem xong đoạn thoại giới thiệu lần đầu
         PlayerPrefs.SetInt(introDialogPrefKey, 1);
         PlayerPrefs.Save();
 
-        // Tắt hết hiệu ứng phát sáng và đưa camera quay lại người chơi
         TurnOffAllGlows();
-        FocusOnPlayer();
+        if (cameraPanRoutine != null)
+        {
+            StopCoroutine(cameraPanRoutine);
+            cameraPanRoutine = null;
+        }
+        if (targetCamera != null)
+        {
+            targetCamera.transform.localPosition = originalCameraLocalPos;
+        }
 
-        // Trả lại quyền di chuyển cho người chơi
         SetPlayerControl(true);
+
+        Canvas parentCanvas = GetComponentInParent<Canvas>();
+        if (parentCanvas != null && parentCanvas.gameObject != gameObject)
+        {
+            parentCanvas.gameObject.SetActive(false);
+        }
 
         gameObject.SetActive(false);
         Debug.Log("<color=green>[Dialog] Hoàn thành đoạn thoại hướng dẫn ban đầu.</color>");
@@ -186,7 +194,6 @@ public class Dialog : MonoBehaviour
 
     public void ResetIntroDialog()
     {
-        // Xóa cờ đã xem để phát lại từ đầu
         PlayerPrefs.SetInt(introDialogPrefKey, 0);
         PlayerPrefs.Save();
 
@@ -208,7 +215,6 @@ public class Dialog : MonoBehaviour
     {
         FocusTargetType target = line.focusTarget;
 
-        // Tự động nhận diện từ khóa nếu chưa chọn trong Inspector
         if (target == FocusTargetType.None)
         {
             string lower = line.text != null ? line.text.ToLower() : string.Empty;
@@ -377,7 +383,7 @@ public class Dialog : MonoBehaviour
         while (glowObj != null && glowObj.activeSelf)
         {
             t += Time.deltaTime * 3.5f;
-            float factor = (Mathf.Sin(t) + 1f) * 0.5f; // Chu kỳ nhịp thở từ 0 -> 1
+            float factor = (Mathf.Sin(t) + 1f) * 0.5f;
             float alpha = Mathf.Lerp(0.55f, 0.95f, factor);
 
             if (sr != null)
@@ -427,13 +433,8 @@ public class Dialog : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Tạo một GameObject phát sáng độc lập trong không gian World (không phụ thuộc scale của đối tượng cha)
-    /// Kết hợp cả SpriteRenderer Unlit (vòng hào quang nhìn thấy trực tiếp) và Light2D (URP ánh sáng thật).
-    /// </summary>
     private GameObject CreateStandAloneGlowObject(string name, Vector3 worldPosition, Color color, Vector3 scale)
     {
-        // 1. Kiểm tra nếu đã có object cùng tên trên Scene
         GameObject existing = GameObject.Find(name);
         if (existing != null)
         {
@@ -442,12 +443,10 @@ public class Dialog : MonoBehaviour
             return existing;
         }
 
-        // 2. Tạo GameObject độc lập
         GameObject glow = new GameObject(name);
         glow.transform.position = new Vector3(worldPosition.x, worldPosition.y, 0f);
         glow.transform.localScale = scale;
 
-        // 3. Gắn SpriteRenderer với Shader Unlit để luôn sáng rực, không bị ảnh hưởng bởi bóng tối
         SpriteRenderer sr = glow.AddComponent<SpriteRenderer>();
         Shader unlitShader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit");
         if (unlitShader == null) unlitShader = Shader.Find("Sprites/Default");
@@ -459,9 +458,8 @@ public class Dialog : MonoBehaviour
 
         sr.sprite = GenerateHighQualityGlowSprite();
         sr.color = color;
-        sr.sortingOrder = 50; // Đặt lên cao để luôn hiển thị phía trước bàn ghế và sàn nhà
+        sr.sortingOrder = 50;
 
-        // 4. Gắn thêm Light2D (URP Point Light) để thực sự chiếu ánh sáng chân thực lên môi trường xung quanh
         Light2D light = glow.AddComponent<Light2D>();
         light.lightType = Light2D.LightType.Point;
         light.color = color;
@@ -473,9 +471,6 @@ public class Dialog : MonoBehaviour
         return glow;
     }
 
-    /// <summary>
-    /// Tạo Sprite gradient tròn mềm chất lượng cao với tâm sáng và viền mờ dần
-    /// </summary>
     private Sprite GenerateHighQualityGlowSprite()
     {
         int size = 128;
@@ -491,7 +486,6 @@ public class Dialog : MonoBehaviour
             {
                 float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
                 float normDist = Mathf.Clamp01(dist / radius);
-                // Đường cong làm mềm gradient
                 float alpha = Mathf.SmoothStep(1f, 0f, normDist);
                 alpha = Mathf.Pow(alpha, 1.35f);
                 tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
@@ -503,64 +497,15 @@ public class Dialog : MonoBehaviour
 
     private void EnsureResetButton()
     {
-        if (resetDialogButton != null)
-        {
-            resetDialogButton.onClick.RemoveListener(ResetIntroDialog);
-            resetDialogButton.onClick.AddListener(ResetIntroDialog);
-            return;
-        }
-
-        // Tự động tạo nút Reset nổi ở góc trên Canvas nếu chưa kéo thả
         Canvas canvas = GetComponentInParent<Canvas>();
-        if (canvas == null) canvas = FindFirstObjectByType<Canvas>();
-        if (canvas == null) return;
-
-        Transform existingBtn = canvas.transform.Find("Btn_ResetIntroDialog");
-        if (existingBtn != null)
+        if (canvas != null)
         {
-            resetDialogButton = existingBtn.GetComponent<Button>();
-            if (resetDialogButton != null)
+            Transform existingBtn = canvas.transform.Find("Btn_ResetIntroDialog");
+            if (existingBtn != null)
             {
-                resetDialogButton.onClick.RemoveListener(ResetIntroDialog);
-                resetDialogButton.onClick.AddListener(ResetIntroDialog);
-                return;
+                Destroy(existingBtn.gameObject);
             }
         }
-
-        GameObject btnGO = new GameObject("Btn_ResetIntroDialog");
-        btnGO.transform.SetParent(canvas.transform, false);
-
-        RectTransform rt = btnGO.AddComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 1f);
-        rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(25f, -25f);
-        rt.sizeDelta = new Vector2(170f, 42f);
-
-        Image img = btnGO.AddComponent<Image>();
-        img.color = new Color(0.12f, 0.12f, 0.18f, 0.85f);
-
-        Button btn = btnGO.AddComponent<Button>();
-        ColorBlock cb = btn.colors;
-        cb.highlightedColor = new Color(0.25f, 0.45f, 0.75f, 1f);
-        cb.pressedColor = new Color(0.15f, 0.35f, 0.65f, 1f);
-        btn.colors = cb;
-        btn.onClick.AddListener(ResetIntroDialog);
-
-        GameObject txtGO = new GameObject("Text");
-        txtGO.transform.SetParent(btnGO.transform, false);
-        RectTransform txtRT = txtGO.AddComponent<RectTransform>();
-        txtRT.anchorMin = Vector2.zero;
-        txtRT.anchorMax = Vector2.one;
-        txtRT.sizeDelta = Vector2.zero;
-
-        TextMeshProUGUI tmp = txtGO.AddComponent<TextMeshProUGUI>();
-        tmp.text = "Reset Thoại";
-        tmp.fontSize = 18;
-        tmp.alignment = TextAlignmentOptions.Center;
-        tmp.color = Color.white;
-
-        resetDialogButton = btn;
     }
 
     private void SetPlayerControl(bool enable)
@@ -581,10 +526,11 @@ public class Dialog : MonoBehaviour
             if (targetCamera == null) targetCamera = FindFirstObjectByType<Camera>();
         }
 
-        if (targetCamera != null)
+        if (targetCamera != null && !hasRecordedOriginalCamera)
         {
             originalCameraLocalPos = targetCamera.transform.localPosition;
             cameraZ = targetCamera.transform.position.z;
+            hasRecordedOriginalCamera = true;
         }
 
         if (playerTarget == null)

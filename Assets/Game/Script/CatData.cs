@@ -9,6 +9,7 @@ public class CatData : ScriptableObject
     [SerializeField] private string catName;
     [SerializeField] private Sprite catSprite;
     [SerializeField] private GameObject disappearVFX;
+    [SerializeField] private FMODUnity.EventReference disappearSFX;
 
     [Header("chi so trong game")]
     [SerializeField] private int controlResist;
@@ -33,6 +34,7 @@ public class CatData : ScriptableObject
     public string CatName => catName;
     public Sprite CatSprite => catSprite;
     public GameObject DisappearVFX => disappearVFX;
+    public FMODUnity.EventReference DisappearSFX => disappearSFX;
     public int ControlResist => controlResist;
     public int GrassRequire => grassRequire;
     public int RewardFur => rewardFur;

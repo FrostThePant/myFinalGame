@@ -17,7 +17,7 @@ public class CatHeadHitbox : MonoBehaviour
         boxCollider = GetComponent<BoxCollider2D>();
         if (boxCollider == null) boxCollider = gameObject.AddComponent<BoxCollider2D>();
         boxCollider.isTrigger = true;
-        boxCollider.size = Vector2.one; // LocalScale của GameObject này quyết định kích thước thật (hình vuông)
+        boxCollider.size = Vector2.one;
 
         EnsureVisual();
     }
@@ -31,8 +31,8 @@ public class CatHeadHitbox : MonoBehaviour
         }
 
         visualRenderer.sprite = CreateBoxSprite();
-        visualRenderer.color = new Color(0.2f, 0.95f, 1f, 0.8f); // Viền vuông màu xanh cyan sáng
-        visualRenderer.sortingOrder = 15; // Hiển thị phía trên thân mèo
+        visualRenderer.color = new Color(0.2f, 0.95f, 1f, 0.8f);
+        visualRenderer.sortingOrder = 15;
     }
 
     private Sprite CreateBoxSprite()
@@ -65,12 +65,10 @@ public class CatHeadHitbox : MonoBehaviour
 
     private void OnTriggerEnter2D(Collider2D other)
     {
-        // Kiểm tra va chạm với Tip của găng tay (tag "Glove" hoặc có GloveController)
         if (other.CompareTag("Glove") || other.GetComponentInParent<GloveController>() != null)
         {
             isInsideGloveHitbox = true;
 
-            // Nếu người chơi đang chủ động giữ phím theo hướng này thì bắt ngay:
             if (ownerCat != null && GloveController.Instance != null && GloveController.Instance.IsHoldingTowardsCat(ownerCat))
             {
                 if (ownerCat.TryInteractWithGlove(GloveController.Instance.GloveCA))
@@ -87,12 +85,10 @@ public class CatHeadHitbox : MonoBehaviour
         {
             isInsideGloveHitbox = false;
 
-            // Khi đầu mèo thoát ra khỏi hitbox của găng tay:
-            // Nếu mèo chưa bị bắt / chưa đang Interacting -> ĐẦU ĐÃ VƯỢT QUA GĂNG!
             if (ownerCat != null && ownerCat.CurrentState != CatController.State.Interacting)
             {
                 ownerCat.OnHeadPassedGlove();
-                UpdateVisualColor(new Color(1f, 0.2f, 0.2f, 0.6f)); // Đổi viền sang đỏ báo hiệu đã hụt
+                UpdateVisualColor(new Color(1f, 0.2f, 0.2f, 0.6f));
             }
         }
     }

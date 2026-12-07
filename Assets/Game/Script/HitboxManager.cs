@@ -53,11 +53,11 @@ public class HitboxManager : MonoBehaviour
     [SerializeField] private Color hitColor = new Color(1f, 0.85f, 0.2f, 0.95f);
 
     [Header("--- GÓC 5 HƯỚNG ---")]
-    [SerializeField] private float angleA = 70f;   // Left
-    [SerializeField] private float angleQ = 35f;   // UpLeft
-    [SerializeField] private float angleW = 0f;    // Up
-    [SerializeField] private float angleE = -35f;  // UpRight
-    [SerializeField] private float angleD = -70f;  // Right
+    [SerializeField] private float angleA = 70f;
+    [SerializeField] private float angleQ = 35f;
+    [SerializeField] private float angleW = 0f;
+    [SerializeField] private float angleE = -35f;
+    [SerializeField] private float angleD = -70f;
 
     [Header("--- TỰ ĐỘNG ĐỒNG BỘ ---")]
     [Tooltip("Tự động đồng bộ vị trí 5 điểm Spawn của SpawnerGroup theo các góc này")]
@@ -166,15 +166,10 @@ public class HitboxManager : MonoBehaviour
                 angleD = -90f;
                 break;
             case FanPreset.Custom:
-                // Người dùng tự điều chỉnh trong Inspector
                 break;
         }
     }
 
-    /// <summary>
-    /// Tạo Sprite viền hình chữ nhật đẹp mắt trong suốt nếu không có Sprite sẵn.
-    /// Kích thước 100x100 pixels với PPU=100 tương đương đúng 1.0 unit x 1.0 unit.
-    /// </summary>
     private void EnsureHitboxSprite()
     {
         if (runtimeHitboxSprite != null) return;
@@ -197,9 +192,6 @@ public class HitboxManager : MonoBehaviour
         runtimeHitboxSprite = Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
     }
 
-    /// <summary>
-    /// Tự động khởi tạo 5 ô Hitbox tương ứng 5 hướng.
-    /// </summary>
     public void SetupHitboxes()
     {
         hitboxes.Clear();
@@ -260,9 +252,6 @@ public class HitboxManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Cập nhật vị trí và góc xoay của 5 ô Hitbox quanh Player.
-    /// </summary>
     public void UpdateHitboxPositions()
     {
         Vector3 centerPos = playerTransform != null ? playerTransform.position : transform.position;
@@ -298,10 +287,6 @@ public class HitboxManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Tự động đồng bộ vị trí của 5 điểm Spawn (Point_Left, Point_UpLeft, ...) trong SpawnerGroup
-    /// thẳng hàng tuyệt đối với Player và tâm các ô Hitbox.
-    /// </summary>
     public void SyncSpawnPoints()
     {
         if (!autoSyncSpawnPoints) return;
@@ -331,9 +316,6 @@ public class HitboxManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Tự động đồng bộ 5 góc của GloveController theo các góc này.
-    /// </summary>
     public void SyncGloveAngles(GloveController glove = null)
     {
         if (!autoSyncGloveAngles) return;
@@ -349,9 +331,6 @@ public class HitboxManager : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// Xử lý khi người chơi ấn nút đổi hướng găng tay (A, Q, W, E, D).
-    /// </summary>
     public bool HandleLaneInput(LaneHitbox.LaneDirection laneDir)
     {
         if (hitboxes.TryGetValue(laneDir, out LaneHitbox hitbox))
@@ -381,28 +360,22 @@ public class HitboxManager : MonoBehaviour
             Vector3 pos = center + dir * hitboxDistance;
             Vector3 spawnPos = center + dir * spawnDistance;
 
-            // 1. Luôn reset Gizmos.matrix về identity trước khi vẽ đường thẳng để không bị biến dạng tọa độ:
             Gizmos.matrix = Matrix4x4.identity;
 
-            // Đường tia từ Player ra tâm ô Hitbox:
             Gizmos.color = new Color(0f, 0.9f, 1f, 0.85f);
             Gizmos.DrawLine(center, pos);
 
-            // Đường nối tiếp từ Hitbox ra điểm Spawn:
             Gizmos.color = new Color(1f, 0.6f, 0.1f, 0.45f);
             Gizmos.DrawLine(pos, spawnPos);
 
-            // Điểm Spawn (vòng tròn):
             Gizmos.color = new Color(1f, 0.3f, 0.8f, 0.85f);
             Gizmos.DrawWireSphere(spawnPos, 0.45f);
 
-            // 2. Vẽ ô Hitbox theo góc nghiêng của lane:
             Gizmos.color = Color.yellow;
             Gizmos.matrix = Matrix4x4.TRS(pos, Quaternion.Euler(0, 0, targetAngle), Vector3.one);
             Gizmos.DrawWireCube(Vector3.zero, new Vector3(hitboxSize.x, hitboxSize.y, 0.1f));
 
 #if UNITY_EDITOR
-            // Hiển thị nhãn trực quan tên phím và góc độ trong Scene view:
             Gizmos.matrix = Matrix4x4.identity;
             GUIStyle labelStyle = new GUIStyle();
             labelStyle.normal.textColor = Color.white;

@@ -16,13 +16,18 @@ public class StaminaManager : MonoBehaviour
     public event Action<float, float> OnStaminaChanged; 
     public event Action OnExhausted;                
 
+    [Header("--- NGƯỠNG KHÓA ĐIỀU KHIỂN (15%) ---")]
+    [Tooltip("Ngưỡng phần trăm thể lực tối thiểu để có thể điều khiển găng tay (15%)")]
+    [SerializeField] private float exhaustionPercent = 0.15f;
+
     public float CurrentStamina => currentStamina;
     public float MaxStamina => maxStamina;
     public bool IsHolding => isHolding;
+    public float ExhaustionThreshold => maxStamina * exhaustionPercent;
+    public bool IsExhausted => currentStamina < ExhaustionThreshold;
 
     private void Awake()
     {
-        // Đọc cấp độ Găng Tay Ma Thuật từ Shop (Cấp 1: 100, mỗi cấp tiếp theo +10 thể lực tối đa)
         int gloveLevel = PlayerPrefs.GetInt("GloveLevel", 1);
         maxStamina = 100f + (gloveLevel - 1) * 10f;
         currentStamina = maxStamina;
@@ -40,15 +45,11 @@ public class StaminaManager : MonoBehaviour
 
     private void RegenStamina()
     {
-        // Cơ chế Auto-Release an toàn (Watchdog):
-        // Nếu cờ isHolding đang bật nhưng quá 0.08 giây không còn hàm nào gọi ConsumeHoldingStamina,
-        // tự động hạ cờ isHolding để không bao giờ bị kẹt trạng thái giữ phím.
         if (isHolding && (Time.time - lastHoldConsumeTime > 0.08f))
         {
             isHolding = false;
         }
 
-        // Chỉ hồi phục khi không ở trạng thái giữ phím
         if (currentStamina < maxStamina && !isHolding)
         {
             currentStamina += staminaRegenRate * Time.deltaTime;
@@ -59,20 +60,28 @@ public class StaminaManager : MonoBehaviour
 
     public bool TryConsumeStamina(float cost)
     {
-        if (currentStamina >= cost)
+        if (currentStamina < ExhaustionThreshold || currentStamina < cost)
         {
-            currentStamina -= cost;
-            staminaSpentOnCurrentCat += cost; 
-            OnStaminaChanged?.Invoke(currentStamina, maxStamina);
-            return true;
+            OnExhausted?.Invoke();
+            return false;
         }
 
-        OnExhausted?.Invoke();
-        return false;
+        currentStamina -= cost;
+        staminaSpentOnCurrentCat += cost; 
+        OnStaminaChanged?.Invoke(currentStamina, maxStamina);
+        return true;
     }
 
     public bool ConsumeHoldingStamina(float drainPerSecond)
     {
+        if (currentStamina < ExhaustionThreshold)
+        {
+            isHolding = false;
+            lastHoldConsumeTime = -1f;
+            OnExhausted?.Invoke();
+            return false;
+        }
+
         isHolding = true;
         lastHoldConsumeTime = Time.time;
         float drainAmount = drainPerSecond * Time.deltaTime;
@@ -117,9 +126,6 @@ public class StaminaManager : MonoBehaviour
         OnStaminaChanged?.Invoke(currentStamina, maxStamina);
     }
 
-    /// <summary>
-    /// Hồi phục ngay lập tức một lượng thể lực (dùng cho Booster Cốc Cà Phê)
-    /// </summary>
     public void RestoreStamina(float amount)
     {
         if (amount <= 0f) return;
@@ -128,8 +134,5 @@ public class StaminaManager : MonoBehaviour
         Debug.Log($"<color=#00FF7F><b>[StaminaManager] Hồi phục +{amount} thể lực!</b> Hiện có: {currentStamina:F1}/{maxStamina}</color>");
     }
 
-    /// <summary>
-    /// Kiểm tra xem thể lực hiện tại đã đầy hay chưa (để tránh uống phí cà phê)
-    /// </summary>
     public bool IsStaminaFull => currentStamina >= maxStamina;
 }

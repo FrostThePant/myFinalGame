@@ -9,18 +9,26 @@ using UnityEngine.InputSystem;
 public class LevelSelectManager : MonoBehaviour
 {
     [Header("Dữ liệu các màn chơi")]
-    public LevelData[] allLevels; // Kéo các file Day_1, Day_2, Day_3 vào đây
-    private int currentIndex = 0;  // Màn đang xem
+    public LevelData[] allLevels;
+    private int currentIndex = 0;
 
-    [Header("Danh sách Card theo đúng thứ tự (Level 1, Level 2, Level 3)")]
-    public GameObject[] levelCards; // Kéo Level1, Level2, Level3 vào đây
+    [Header("Danh sách Card Level 1 đến 10")]
+    public GameObject[] levelCards;
 
     [Header("Nút Mũi Tên")]
-    public GameObject prevButton;   // SelectL (mũi tên trái)
-    public GameObject nextButton;   // SelectR (mũi tên phải)
+    public GameObject prevButton;
+    public GameObject nextButton;
+
+    [Header("Sách Mèo (Meow-Pedia)")]
+    public Button catBookButton;
+    public MeowPediaManager meowPediaManager;
+
+    [Header("Hướng Dẫn (Tutorial)")]
+    public Button tutorialHelpButton;
+    public TutorialManager tutorialManager;
 
     [Header("UI Sao ở giữa")]
-    public Image[] starImages;     // 3 ngôi sao ở dưới Card giữa
+    public Image[] starImages;
     public Color starActiveColor = Color.yellow;
     [Tooltip("Khoảng cách giữa các ngôi sao (Pixel)")]
     public float starSpacing = 125f;
@@ -41,7 +49,7 @@ public class LevelSelectManager : MonoBehaviour
     [Tooltip("Thời gian trượt mượt mà (giây)")]
     public float animationDuration = 0.26f;
 
-    [Header("Test Thử Nghiệm Sao (Bật nếu muốn xem trước sao trong Editor)")]
+    [Header("Test Thử Nghiệm Sao (Editor)")]
     public bool debugSampleStars = false;
     [Range(0, 3)] public int sampleStarsCount = 2;
 
@@ -52,41 +60,79 @@ public class LevelSelectManager : MonoBehaviour
 
     void Awake()
     {
-        // Khóa khung hình 60 FPS để loại bỏ hoàn toàn hiện tượng tụt FPS / giật lag trong Unity
         Application.targetFrameRate = 60;
 
-        // 1. Tự động tìm tham chiếu các card nếu chưa kéo
+        LoadLevels();
+
         AutoFindReferences();
 
-        // 2. Chuyển sao về làm con trực tiếp của Base để luôn cố định ở giữa
+        EnsureCardCount();
+
         ReparentStarsToBase();
 
-        // 3. Chuẩn hóa vị trí, kích thước và Anchor của các Card
         NormalizeLayouts();
 
-        // 4. Cài đặt sự kiện Click cố định theo Index của từng Card
         BindCardClickEvents();
+    }
 
-        // 5. Khởi tạo dữ liệu mẫu nếu chưa có file LevelData
+    private void LoadLevels()
+    {
+        if (allLevels == null || allLevels.Length < 10)
+        {
+            LevelData[] loaded = Resources.LoadAll<LevelData>("Levels");
+            if (loaded != null && loaded.Length > 0)
+            {
+                System.Array.Sort(loaded, (a, b) => a.levelNumber.CompareTo(b.levelNumber));
+                allLevels = loaded;
+            }
+        }
+
         if (allLevels == null || allLevels.Length == 0)
         {
-            allLevels = new LevelData[3];
-            for (int i = 0; i < 3; i++)
+            allLevels = new LevelData[10];
+            for (int i = 0; i < 10; i++)
             {
                 allLevels[i] = ScriptableObject.CreateInstance<LevelData>();
                 allLevels[i].levelNumber = i + 1;
                 allLevels[i].levelName = "DAY " + (i + 1);
-                allLevels[i].totalCatsInMatch = 10 + i * 5;
+                allLevels[i].totalCatsInMatch = 10 + i * 2;
             }
+        }
+    }
+
+    private void EnsureCardCount()
+    {
+        if (allLevels == null || allLevels.Length == 0) return;
+        Transform baseT = transform.Find("Base");
+        if (baseT == null) baseT = transform;
+
+        List<GameObject> cardsList = new List<GameObject>();
+        if (levelCards != null)
+        {
+            foreach (var c in levelCards)
+            {
+                if (c != null && !cardsList.Contains(c)) cardsList.Add(c);
+            }
+        }
+
+        if (cardsList.Count < allLevels.Length && cardsList.Count > 0)
+        {
+            GameObject template = cardsList[cardsList.Count - 1];
+            for (int i = cardsList.Count + 1; i <= allLevels.Length; i++)
+            {
+                GameObject newCard = Instantiate(template, baseT);
+                newCard.name = "Level" + i;
+                newCard.SetActive(false);
+                cardsList.Add(newCard);
+            }
+            levelCards = cardsList.ToArray();
         }
     }
 
     void OnEnable()
     {
-        // Khóa di chuyển của người chơi khi mở UI chọn level
         SetPlayerMovement(false);
 
-        // Đọc màn chơi gần nhất mà người chơi từng chọn
         currentIndex = PlayerPrefs.GetInt("SelectedLevelIndex", 0);
         if (allLevels != null && allLevels.Length > 0)
         {
@@ -95,7 +141,6 @@ public class LevelSelectManager : MonoBehaviour
 
         isAnimating = false;
 
-        // Cập nhật vị trí ngay lập tức khi mở UI
         NormalizeLayouts();
         ApplyInstantLayout(currentIndex);
         UpdateCardTexts();
@@ -105,31 +150,82 @@ public class LevelSelectManager : MonoBehaviour
 
     void OnDisable()
     {
-        // Mở lại di chuyển cho người chơi khi đóng bảng chọn level
         SetPlayerMovement(true);
     }
 
     void Update()
     {
-        // Phím ESC để đóng bảng UI
         if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
         {
+            if (meowPediaManager != null && meowPediaManager.gameObject.activeInHierarchy)
+            {
+                meowPediaManager.CloseBook();
+                return;
+            }
             ClosePanel();
         }
     }
 
     private void AutoFindReferences()
     {
-        if (levelCards == null || levelCards.Length == 0)
+        if (catBookButton == null)
         {
-            List<GameObject> foundCards = new List<GameObject>();
-            Transform t1 = transform.Find("Base/Level1");
-            Transform t2 = transform.Find("Base/Level2");
-            Transform t3 = transform.Find("Base/Level3");
+            Transform t = transform.Find("Base/CatBookButton");
+            if (t == null) t = transform.Find("CatBookButton");
+            if (t != null) catBookButton = t.GetComponent<Button>();
+        }
 
-            if (t1 != null) foundCards.Add(t1.gameObject);
-            if (t2 != null) foundCards.Add(t2.gameObject);
-            if (t3 != null) foundCards.Add(t3.gameObject);
+        if (tutorialHelpButton == null)
+        {
+            Transform t = transform.Find("Base/TutorialHelpButton");
+            if (t == null) t = transform.Find("TutorialHelpButton");
+            if (t != null) tutorialHelpButton = t.GetComponent<Button>();
+        }
+
+        if (tutorialManager == null)
+        {
+            tutorialManager = FindFirstObjectByType<TutorialManager>(FindObjectsInactive.Include);
+            if (tutorialManager == null)
+            {
+                foreach (var root in gameObject.scene.GetRootGameObjects())
+                {
+                    if (root.name == "TutorialCanvas")
+                    {
+                        tutorialManager = root.GetComponent<TutorialManager>();
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (meowPediaManager == null)
+        {
+            meowPediaManager = FindFirstObjectByType<MeowPediaManager>(FindObjectsInactive.Include);
+            if (meowPediaManager == null)
+            {
+                foreach (var root in gameObject.scene.GetRootGameObjects())
+                {
+                    if (root.name == "CatInformCanvas")
+                    {
+                        meowPediaManager = root.GetComponent<MeowPediaManager>();
+                        if (meowPediaManager == null)
+                            meowPediaManager = root.AddComponent<MeowPediaManager>();
+                        break;
+                    }
+                }
+            }
+        }
+        if (levelCards == null || levelCards.Length < 10)
+        {
+            Transform baseT = transform.Find("Base");
+            if (baseT == null) baseT = transform;
+
+            List<GameObject> foundCards = new List<GameObject>();
+            for (int i = 1; i <= 20; i++)
+            {
+                Transform t = baseT.Find("Level" + i);
+                if (t != null) foundCards.Add(t.gameObject);
+            }
 
             if (foundCards.Count > 0) levelCards = foundCards.ToArray();
         }
@@ -239,9 +335,6 @@ public class LevelSelectManager : MonoBehaviour
         }
     }
 
-    // Cài đặt sự kiện Click chính xác tuyệt đối theo Index của Card:
-    // - Click Card ở Giữa (index == currentIndex): VÀO GAME
-    // - Click Card ở Bên Cạnh (index != currentIndex): CHUYỂN MÀN ĐÓ VỀ GIỮA
     private void BindCardClickEvents()
     {
         if (levelCards == null) return;
@@ -250,7 +343,7 @@ public class LevelSelectManager : MonoBehaviour
         {
             if (levelCards[i] == null) continue;
 
-            int cardIndex = i; // Biến cục bộ cho lambda
+            int cardIndex = i;
             Button btn = levelCards[i].GetComponent<Button>();
             if (btn == null) btn = levelCards[i].AddComponent<Button>();
 
@@ -277,21 +370,90 @@ public class LevelSelectManager : MonoBehaviour
                 btn.onClick.AddListener(NextLevel);
             }
         }
+
+        if (catBookButton != null)
+        {
+            catBookButton.onClick.RemoveAllListeners();
+            catBookButton.onClick.AddListener(OpenMeowPedia);
+        }
+
+        if (tutorialHelpButton != null)
+        {
+            tutorialHelpButton.onClick.RemoveAllListeners();
+            tutorialHelpButton.onClick.AddListener(OpenTutorial);
+        }
     }
 
-    // XỬ LÝ CLICK:
+    public void OpenTutorial()
+    {
+        if (tutorialManager != null)
+        {
+            tutorialManager.OpenTutorial();
+            return;
+        }
+
+        TutorialManager tm = FindFirstObjectByType<TutorialManager>(FindObjectsInactive.Include);
+        if (tm != null)
+        {
+            tutorialManager = tm;
+            tutorialManager.OpenTutorial();
+            return;
+        }
+
+        foreach (var root in gameObject.scene.GetRootGameObjects())
+        {
+            if (root.name == "TutorialCanvas")
+            {
+                root.SetActive(true);
+                tutorialManager = root.GetComponent<TutorialManager>();
+                if (tutorialManager != null)
+                {
+                    tutorialManager.OpenTutorial();
+                }
+                return;
+            }
+        }
+    }
+
+    public void OpenMeowPedia()
+    {
+        if (meowPediaManager != null)
+        {
+            meowPediaManager.OpenBook();
+            return;
+        }
+
+        MeowPediaManager book = FindFirstObjectByType<MeowPediaManager>(FindObjectsInactive.Include);
+        if (book != null)
+        {
+            meowPediaManager = book;
+            meowPediaManager.OpenBook();
+            return;
+        }
+
+        foreach (var root in gameObject.scene.GetRootGameObjects())
+        {
+            if (root.name == "CatInformCanvas")
+            {
+                meowPediaManager = root.GetComponent<MeowPediaManager>();
+                if (meowPediaManager == null)
+                    meowPediaManager = root.AddComponent<MeowPediaManager>();
+                meowPediaManager.OpenBook();
+                return;
+            }
+        }
+    }
+
     public void OnCardClicked(int clickedIndex)
     {
         if (isAnimating) return;
 
         if (clickedIndex == currentIndex)
         {
-            // Đã nằm ở giữa -> Bấm lần nữa để vào chơi!
             PlaySelectedLevel();
         }
         else
         {
-            // Đang nằm ở bên cạnh -> Trượt màn này về giữa!
             SelectLevel(clickedIndex);
         }
     }
@@ -322,8 +484,8 @@ public class LevelSelectManager : MonoBehaviour
         StartCoroutine(TransitionToLevel(targetIndex));
     }
 
-    public static int GetRequiredHatLevel(int levelIndex) => levelIndex + 1;
-    public static int GetRequiredGloveLevel(int levelIndex) => levelIndex + 1;
+    public static int GetRequiredHatLevel(int levelIndex) => Mathf.Clamp((levelIndex / 2) + 1, 1, 5);
+    public static int GetRequiredGloveLevel(int levelIndex) => Mathf.Clamp((levelIndex / 2) + 1, 1, 5);
 
     public static bool IsLevelUnlocked(int levelIndex, out int reqHat, out int reqGlove, out int curHat, out int curGlove)
     {
@@ -335,7 +497,7 @@ public class LevelSelectManager : MonoBehaviour
         return (curHat >= reqHat && curGlove >= reqGlove);
     }
 
-    private void UpdateCardTexts()
+        private void UpdateCardTexts()
     {
         if (levelCards == null) return;
         for (int i = 0; i < levelCards.Length; i++)
@@ -353,15 +515,15 @@ public class LevelSelectManager : MonoBehaviour
             {
                 if (i == 0)
                 {
-                    tmp.text = $"{rawName}\n<size=52%><color=#A8E6CF>Mở khóa (Tân Thủ)</color></size>";
+                    tmp.text = $"{rawName}\n<size=46%><color=#A8E6CF>Unlocked (Starter)</color></size>";
                 }
                 else if (isUnlocked)
                 {
-                    tmp.text = $"{rawName}\n<size=46%><color=#A8E6CF>Mũ Lv.{reqHat} - Găng Lv.{reqGlove}</color></size>";
+                    tmp.text = $"{rawName}\n<size=44%><color=#A8E6CF>Hat Lv.{reqHat} - Glove Lv.{reqGlove}</color></size>";
                 }
                 else
                 {
-                    tmp.text = $"{rawName}\n<size=46%><color=#FF8B94>Cần Mũ Lv.{reqHat} & Găng Lv.{reqGlove}</color></size>";
+                    tmp.text = $"{rawName}\n<size=44%><color=#FF8B94>Need Hat Lv.{reqHat} & Glove Lv.{reqGlove}</color></size>";
                 }
             }
 
@@ -373,7 +535,7 @@ public class LevelSelectManager : MonoBehaviour
         }
     }
 
-    private void ApplyInstantLayout(int centerIdx)
+private void ApplyInstantLayout(int centerIdx)
     {
         if (levelCards == null) return;
 
@@ -411,32 +573,26 @@ public class LevelSelectManager : MonoBehaviour
         return t < 0.5f ? 4f * t * t * t : 1f - Mathf.Pow(-2f * t + 2f, 3f) / 2f;
     }
 
-    // ANIMATION TRƯỢT MƯỢT MÀ KHÔNG BAO GIỜ BỊ NHẢY LÙI HAY SNAP:
-    // Màn được chọn (targetIndex) từ từ tiến về giữa và phóng to ra
-    // Màn ở giữa cũ (currentIndex) từ từ trôi sang bên và nhỏ lại
     private IEnumerator TransitionToLevel(int targetIndex)
     {
         isAnimating = true;
 
-        // Ẩn sao ngay khi bắt đầu chuyển động
         HideAllStars();
 
         int fromIndex = currentIndex;
         int toIndex = targetIndex;
-        int direction = (toIndex > fromIndex) ? 1 : -1; // 1: Next, -1: Prev
+        int direction = (toIndex > fromIndex) ? 1 : -1;
 
         GameObject oldCenter = levelCards[fromIndex];
         GameObject newCenter = levelCards[toIndex];
         GameObject farCard = null;
 
-        // Card mới vào lề bên kia
         int incomingSideIdx = toIndex + direction;
         if (incomingSideIdx >= 0 && incomingSideIdx < levelCards.Length)
         {
             farCard = levelCards[incomingSideIdx];
         }
 
-        // Đảm bảo card mới được bật lên
         newCenter.SetActive(true);
 
         Vector3 oldCenterStartPos = new Vector3(0f, cardsCenterY, 0f);
@@ -455,7 +611,6 @@ public class LevelSelectManager : MonoBehaviour
             farCard.transform.localScale = sideScale;
         }
 
-        // Tắt card cũ đã ra khỏi tầm nhìn (ngoài lề đối diện)
         int oldFarIdx = fromIndex - direction;
         if (oldFarIdx >= 0 && oldFarIdx < levelCards.Length && levelCards[oldFarIdx] != null)
         {
@@ -469,21 +624,18 @@ public class LevelSelectManager : MonoBehaviour
             float t = Mathf.Clamp01(elapsed / animationDuration);
             float ease = EaseInOutCubic(t);
 
-            // Màn cũ: Ra biên + Thu nhỏ
             if (oldCenter != null)
             {
                 oldCenter.transform.localPosition = Vector3.Lerp(oldCenterStartPos, oldCenterEndPos, ease);
                 oldCenter.transform.localScale = Vector3.Lerp(centerScale, sideScale, ease);
             }
 
-            // Màn mới: Vào giữa + Phóng to
             if (newCenter != null)
             {
                 newCenter.transform.localPosition = Vector3.Lerp(newCenterStartPos, newCenterEndPos, ease);
                 newCenter.transform.localScale = Vector3.Lerp(sideScale, centerScale, ease);
             }
 
-            // Card mới ở xa lướt vào slot biên
             if (farCard != null)
             {
                 farCard.transform.localPosition = Vector3.Lerp(farCardStartPos, farCardEndPos, ease);
@@ -493,7 +645,6 @@ public class LevelSelectManager : MonoBehaviour
             yield return null;
         }
 
-        // Cập nhật index chính xác
         currentIndex = toIndex;
         ApplyInstantLayout(currentIndex);
         UpdateStarsAndArrows();
@@ -520,11 +671,9 @@ public class LevelSelectManager : MonoBehaviour
 
     private void UpdateStarsAndArrows()
     {
-        // Ẩn/Hiện nút mũi tên
         if (prevButton != null) prevButton.SetActive(currentIndex > 0);
         if (nextButton != null) nextButton.SetActive(currentIndex < levelCards.Length - 1);
 
-        // Hiển thị sao cho màn ở giữa
         int stars = 0;
         if (allLevels != null && currentIndex < allLevels.Length && allLevels[currentIndex] != null)
         {
@@ -596,7 +745,7 @@ public class LevelSelectManager : MonoBehaviour
         starTransform.localScale = originalScale;
     }
 
-    public void PlaySelectedLevel()
+        public void PlaySelectedLevel()
     {
         if (isAnimating) return;
 
@@ -604,19 +753,16 @@ public class LevelSelectManager : MonoBehaviour
             ? allLevels[currentIndex].levelName 
             : ("DAY " + (currentIndex + 1));
 
-        // Kiểm tra yêu cầu cấp độ của Mũ Cỏ Mèo và Găng Tay Ma Thuật
         if (!IsLevelUnlocked(currentIndex, out int reqHat, out int reqGlove, out int curHat, out int curGlove))
         {
             Debug.LogWarning($"[LevelSelectManager] Chưa đủ điều kiện vào {lvlName}! Cần Mũ Lv.{reqHat} (hiện có Lv.{curHat}) và Găng Lv.{reqGlove} (hiện có Lv.{curGlove})");
 
-            // Rung lắc thẻ để cảnh báo
             if (currentIndex >= 0 && currentIndex < levelCards.Length && levelCards[currentIndex] != null)
             {
                 StartCoroutine(ShakeCardCoroutine(levelCards[currentIndex].transform));
             }
 
-            // Hiện thông báo nổi trên màn hình
-            ShowNotice($"<color=#FF6666><b>CHƯA ĐỦ ĐIỀU KIỆN!</b></color>\nCần Mũ Cỏ Mèo Lv.{reqHat} & Găng Tay Lv.{reqGlove} để vào {lvlName}!\n<i>(Hãy tới Quầy Shop để nâng cấp)</i>");
+            ShowNotice($"<color=#FF6666><b>REQUIREMENTS NOT MET!</b></color>\nNeed Catnip Hat Lv.{reqHat} & Gloves Lv.{reqGlove} for {lvlName}!\n<i>(Visit the Shop Counter to upgrade)</i>");
             return;
         }
 
@@ -628,7 +774,7 @@ public class LevelSelectManager : MonoBehaviour
         SceneManager.LoadScene("GameScene");
     }
 
-    private IEnumerator ShakeCardCoroutine(Transform target)
+private IEnumerator ShakeCardCoroutine(Transform target)
     {
         Vector3 origPos = target.localPosition;
         float elapsed = 0f;
@@ -673,7 +819,6 @@ public class LevelSelectManager : MonoBehaviour
         Image img = bannerGO.GetComponent<Image>();
         img.color = new Color(0.08f, 0.09f, 0.14f, 0.96f);
 
-        // Tạo TMP trong constructor để Awake của TMP chạy ngay (tránh NullReferenceException khi set outlineWidth)
         GameObject textGO = new GameObject("Notice_Text", typeof(RectTransform), typeof(TextMeshProUGUI));
         textGO.transform.SetParent(bannerGO.transform, false);
         RectTransform rtText = textGO.GetComponent<RectTransform>();
@@ -732,8 +877,7 @@ public class LevelSelectManager : MonoBehaviour
     private void ApplyFont(TextMeshProUGUI tmp)
     {
         if (tmp == null) return;
-        TMP_FontAsset font = Resources.Load<TMP_FontAsset>("Fonts & Materials/LiberationSans SDF");
-        if (font == null) font = TMP_Settings.defaultFontAsset;
+        TMP_FontAsset font = TMP_Settings.defaultFontAsset;
         if (font != null)
         {
             tmp.font = font;
@@ -743,7 +887,6 @@ public class LevelSelectManager : MonoBehaviour
         tmp.enableVertexGradient = false;
         tmp.overrideColorTags = false;
 
-        // outline cần material instance, chỉ có sau khi TMP đã Awake/OnEnable
         if (!tmp.isActiveAndEnabled) return;
         tmp.faceColor = new Color32(255, 255, 255, 255);
         tmp.outlineColor = new Color32(0, 0, 0, 255);
